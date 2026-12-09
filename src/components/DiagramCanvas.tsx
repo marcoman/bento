@@ -1,0 +1,953 @@
+import React from 'react';
+import { CAPABILITIES, CAPABILITY_MAP, isCapabilityEnabled } from '../data/capabilities';
+import { CapabilityId, CapabilityStatus, Diagram, Stage } from '../types';
+
+interface DiagramCanvasProps {
+  diagram: Diagram;
+  selectedStageId: string | null;
+  onSelectStage: (stageId: string) => void;
+  svgRef?: React.RefObject<SVGSVGElement>;
+}
+
+const STAGE_WIDTH = 268;
+const STAGE_GAP = 44;
+const STAGE_GAP_WITH_GATE = 152;
+const LEFT_MARGIN = 42;
+const RIGHT_MARGIN = 42;
+const LEGEND_Y = 34;
+const STAGES_TOP = 64;
+const ROW_GAP = 64;
+
+function wrapText(text: string, maxChars: number): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    if (current.length + 1 + words[i].length <= maxChars) {
+      current += ' ' + words[i];
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+function getPeopleLines(owner: string, beneficiary: string, maxChars: number): string[] {
+  const lines: string[] = [];
+  if (owner.trim()) {
+    lines.push(...wrapText(`Owner: ${owner.trim()}`, maxChars));
+  }
+  if (beneficiary.trim()) {
+    lines.push(...wrapText(`For: ${beneficiary.trim()}`, maxChars));
+  }
+  return lines;
+}
+
+function getStageActiveCapabilities(stage: Stage, diagram: Diagram): CapabilityId[] {
+  const seen = new Set<CapabilityId>();
+  const result: CapabilityId[] = [];
+  for (const capId of stage.capabilities) {
+    if (!seen.has(capId) && isCapabilityEnabled(capId, diagram.options.enabledPillars)) {
+      seen.add(capId);
+      result.push(capId);
+    }
+  }
+  return result;
+}
+
+interface PillItem {
+  label: string;
+  kind: 'tag' | 'aspirational' | 'out-of-scope';
+}
+
+interface CapabilityRowLayout {
+  capId: CapabilityId;
+  status: CapabilityStatus;
+  pillRows: PillItem[][];
+  rowHeight: number;
+}
+
+interface StageLayout {
+  stage: Stage;
+  globalIdx: number;
+  rowIdx: number;
+  colIdx: number;
+  x: number;
+  y: number;
+  descLines: string[];
+  peopleLines: string[];
+  activeCaps: CapabilityRowLayout[];
+  topSectionHeight: number;
+  tasksHeight: number;
+  capsHeight: number;
+  cardHeight: number;
+  maxTopAndTasks: number;
+  gapAfter: number;
+  isLastInRow: boolean;
+  isLastOverall: boolean;
+}
+
+interface RowInfo {
+  rowIdx: number;
+  y: number;
+  cardHeight: number;
+  maxTopAndTasks: number;
+  width: number;
+  stages: StageLayout[];
+}
+
+function packPillRows(items: PillItem[], maxWidthPx: number): PillItem[][] {
+  if (items.length === 0) return [];
+  const rows: PillItem[][] = [];
+  let current: PillItem[] = [];
+  let currentWidth = 0;
+  for (const item of items) {
+    const pillWidth = Math.max(36, item.label.length * 6.4 + 14);
+    if (current.length > 0 && currentWidth + 6 + pillWidth > maxWidthPx) {
+      rows.push(current);
+      current = [item];
+      currentWidth = pillWidth;
+    } else {
+      current.push(item);
+      currentWidth += (current.length > 1 ? 6 : 0) + pillWidth;
+    }
+  }
+  if (current.length > 0) rows.push(current);
+  return rows;
+}
+
+const LOOP_COLORS = ['#405BFF', '#0EA5C6', '#7C5CFF', '#D97706'];
+
+interface PlacedLoop {
+  loop: Diagram['feedbackLoops'][number];
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  lane: number;
+  colorIndex: number;
+}
+
+function layoutFeedbackLoops(
+  diagram: Diagram,
+  stageById: Map<string, StageLayout>
+): { placedLoops: PlacedLoop[]; laneCount: number } {
+  if (!diagram.options.showFeedbackLoop) {
+    return { placedLoops: [], laneCount: 0 };
+  }
+
+  const valid = diagram.feedbackLoops.filter(
+    (l) => stageById.has(l.fromStageId) && stageById.has(l.toStageId)
+  );
+  if (valid.length === 0) {
+    return { placedLoops: [], laneCount: 0 };
+  }
+
+  // Count how many endpoints attach to each stage so we can spread vertical stems
+  const stageAttachments = new Map<string, { loopId: string; role: 'from' | 'to'; otherX: number }[]>();
+  for (const loop of valid) {
+    const fromL = stageById.get(loop.fromStageId)!;
+    const toL = stageById.get(loop.toStageId)!;
+    const fromList = stageAttachments.get(loop.fromStageId) ?? [];
+    fromList.push({ loopId: loop.id, role: 'from', otherX: toL.x });
+    stageAttachments.set(loop.fromStageId, fromList);
+
+    const toList = stageAttachments.get(loop.toStageId) ?? [];
+    toList.push({ loopId: loop.id, role: 'to', otherX: fromL.x });
+    stageAttachments.set(loop.toStageId, toList);
+  }
+
+  // Sort attachments on each stage left-to-right by their partner's X to minimize crossings
+  for (const list of stageAttachments.values()) {
+    list.sort((a, b) => a.otherX - b.otherX);
+  }
+
+  const getAnchorX = (stageId: string, loopId: string, role: 'from' | 'to'): number => {
+    const layout = stageById.get(stageId)!;
+    const center = layout.x + STAGE_WIDTH / 2;
+    const list = stageAttachments.get(stageId) ?? [];
+    if (list.length <= 1) return center;
+    const idx = list.findIndex((item) => item.loopId === loopId && item.role === role);
+    const spacing = Math.min(32, 120 / list.length);
+    const offset = (idx - (list.length - 1) / 2) * spacing;
+    return center + offset;
+  };
+
+  // Preserve stable color assignment by original array order
+  const colorById = new Map<string, number>();
+  valid.forEach((l, i) => colorById.set(l.id, i % LOOP_COLORS.length));
+
+  // Build intervals and sort shortest span first for clean inner/outer nesting
+  const withIntervals = valid.map((loop) => {
+    const fromL = stageById.get(loop.fromStageId)!;
+    const toL = stageById.get(loop.toStageId)!;
+    const fromX = getAnchorX(loop.fromStageId, loop.id, 'from');
+    const toX = getAnchorX(loop.toStageId, loop.id, 'to');
+    const minX = Math.min(fromX, toX);
+    const maxX = Math.max(fromX, toX);
+    return {
+      loop,
+      fromX,
+      fromY: fromL.y + fromL.cardHeight,
+      toX,
+      toY: toL.y + toL.cardHeight,
+      minX,
+      maxX,
+      span: maxX - minX,
+    };
+  });
+
+  withIntervals.sort((a, b) => a.span - b.span || a.minX - b.minX);
+
+  const placed: (PlacedLoop & { minX: number; maxX: number })[] = [];
+  let maxLane = -1;
+
+  for (const item of withIntervals) {
+    let lane = 0;
+    for (const prev of placed) {
+      const overlaps = !(item.maxX < prev.minX - 16 || item.minX > prev.maxX + 16);
+      if (overlaps && prev.lane >= lane) {
+        lane = prev.lane + 1;
+      }
+    }
+    if (lane > maxLane) maxLane = lane;
+    placed.push({
+      loop: item.loop,
+      fromX: item.fromX,
+      fromY: item.fromY,
+      toX: item.toX,
+      toY: item.toY,
+      lane,
+      colorIndex: colorById.get(item.loop.id) ?? 0,
+      minX: item.minX,
+      maxX: item.maxX,
+    });
+  }
+
+  return { placedLoops: placed, laneCount: maxLane + 1 };
+}
+
+function computeLayouts(diagram: Diagram): {
+  rows: RowInfo[];
+  stageById: Map<string, StageLayout>;
+  placedLoops: PlacedLoop[];
+  canvasWidth: number;
+  canvasHeight: number;
+  bottomOfStagesY: number;
+} {
+  const showPeople = diagram.options.showPeople;
+  const showCitations = diagram.options.showCitations;
+  const perRow = diagram.options.stagesPerRow;
+  const tagMap = new Map(diagram.tags.map((t) => [t.id, t.label]));
+
+  // Split stages into rows
+  const stageChunks: Stage[][] = [];
+  if (diagram.stages.length === 0) {
+    // empty
+  } else if (!perRow || perRow <= 0) {
+    stageChunks.push(diagram.stages);
+  } else {
+    for (let i = 0; i < diagram.stages.length; i += perRow) {
+      stageChunks.push(diagram.stages.slice(i, i + perRow));
+    }
+  }
+
+  const rows: RowInfo[] = [];
+  const stageById = new Map<string, StageLayout>();
+  let rowY = STAGES_TOP;
+  let globalIdx = 0;
+  let maxRowWidth = 960;
+
+  stageChunks.forEach((chunk, rowIdx) => {
+    const measured = chunk.map((stage, colIdx) => {
+      const idx = globalIdx++;
+      const descLines = wrapText(stage.description, 32);
+      const peopleLines = showPeople
+        ? getPeopleLines(stage.owner, stage.beneficiary, 34)
+        : [];
+      const activeCapIds = getStageActiveCapabilities(stage, diagram);
+
+      let topSectionHeight = 56 + descLines.length * 18;
+      if (peopleLines.length > 0) {
+        topSectionHeight += 8 + peopleLines.length * 16;
+      }
+
+      let tasksHeight = 0;
+      if (stage.tasks.length > 0) {
+        tasksHeight += 24;
+        for (const task of stage.tasks) {
+          const tDesc = task.description ? wrapText(task.description, 30) : [];
+          const tPeople = showPeople
+            ? getPeopleLines(task.owner, task.beneficiary, 30)
+            : [];
+          tasksHeight += 22 + tDesc.length * 15 + tPeople.length * 15 + 8;
+        }
+      }
+
+      const activeCaps: CapabilityRowLayout[] = activeCapIds.map((capId) => {
+        const status: CapabilityStatus =
+          stage.capabilityStatus?.[capId] ?? 'current';
+        const tagIds = showCitations ? stage.capabilityCitations?.[capId] ?? [] : [];
+        const tagLabels = tagIds
+          .map((tid) => tagMap.get(tid))
+          .filter((l): l is string => Boolean(l));
+
+        const pills: PillItem[] = [];
+        if (status === 'aspirational') {
+          pills.push({ label: 'ASPIRATIONAL', kind: 'aspirational' });
+        } else if (status === 'out-of-scope') {
+          pills.push({ label: 'NOT IN SCOPE', kind: 'out-of-scope' });
+        }
+        for (const lbl of tagLabels) {
+          pills.push({ label: lbl, kind: 'tag' });
+        }
+
+        const pillRows = packPillRows(pills, STAGE_WIDTH - 52);
+        const rowHeight = 36 + pillRows.length * 22;
+        return { capId, status, pillRows, rowHeight };
+      });
+
+      const capsHeight =
+        activeCaps.length > 0
+          ? 44 + activeCaps.reduce((sum, c) => sum + c.rowHeight, 0)
+          : 44;
+
+      const isLastInRow = colIdx === chunk.length - 1;
+      const isLastOverall = idx === diagram.stages.length - 1;
+      const hasGateAfter = !isLastInRow && Boolean(stage.gateAfter);
+      const gapAfter = isLastInRow
+        ? 0
+        : hasGateAfter
+          ? STAGE_GAP_WITH_GATE
+          : STAGE_GAP;
+
+      return {
+        stage,
+        globalIdx: idx,
+        rowIdx,
+        colIdx,
+        descLines,
+        peopleLines,
+        activeCaps,
+        topSectionHeight,
+        tasksHeight,
+        capsHeight,
+        gapAfter,
+        isLastInRow,
+        isLastOverall,
+      };
+    });
+
+    const maxTopAndTasks = Math.max(
+      112,
+      ...measured.map((m) => m.topSectionHeight + m.tasksHeight)
+    );
+    const maxCapsHeight = Math.max(120, ...measured.map((m) => m.capsHeight));
+    const cardHeight = maxTopAndTasks + maxCapsHeight;
+
+    let cursorX = LEFT_MARGIN;
+    const stageLayouts: StageLayout[] = measured.map((m) => {
+      const layout: StageLayout = {
+        ...m,
+        x: cursorX,
+        y: rowY,
+        cardHeight,
+        maxTopAndTasks,
+      };
+      cursorX += STAGE_WIDTH + m.gapAfter;
+      stageById.set(m.stage.id, layout);
+      return layout;
+    });
+
+    const rowWidth = cursorX + RIGHT_MARGIN;
+    if (rowWidth > maxRowWidth) maxRowWidth = rowWidth;
+
+    rows.push({
+      rowIdx,
+      y: rowY,
+      cardHeight,
+      maxTopAndTasks,
+      width: rowWidth,
+      stages: stageLayouts,
+    });
+
+    rowY += cardHeight + ROW_GAP;
+  });
+
+  const bottomOfStagesY =
+    rows.length > 0
+      ? rows[rows.length - 1].y + rows[rows.length - 1].cardHeight
+      : STAGES_TOP + 220;
+
+  const { placedLoops, laneCount } = layoutFeedbackLoops(diagram, stageById);
+
+  const loopExtra = laneCount > 0 ? 40 + laneCount * 62 : 48;
+  const canvasHeight = bottomOfStagesY + loopExtra;
+
+  return {
+    rows,
+    stageById,
+    placedLoops,
+    canvasWidth: maxRowWidth,
+    canvasHeight,
+    bottomOfStagesY,
+  };
+}
+
+export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
+  diagram,
+  selectedStageId,
+  onSelectStage,
+  svgRef,
+}) => {
+  const { rows, placedLoops, canvasWidth, canvasHeight, bottomOfStagesY } =
+    computeLayouts(diagram);
+
+  const tagMap = new Map(diagram.tags.map((t) => [t.id, t.label]));
+
+  const visibleLegendCaps = CAPABILITIES.filter((c) =>
+    isCapabilityEnabled(c.id, diagram.options.enabledPillars)
+  );
+
+  let legendCursorX = canvasWidth - RIGHT_MARGIN;
+  const legendItems = [...visibleLegendCaps].reverse().map((cap) => {
+    const labelWidth = cap.name.length * 7.2 + 24;
+    const x = legendCursorX - labelWidth;
+    legendCursorX = x - 14;
+    return { cap, x };
+  });
+
+  return (
+    <div className="diagram-canvas-wrap">
+      <div className="diagram-header">
+        {diagram.eyebrow && <p className="eyebrow">{diagram.eyebrow}</p>}
+        <h1 className="diagram-title">{diagram.title || 'Untitled Pipeline'}</h1>
+        {diagram.lede && <p className="lede">{diagram.lede}</p>}
+      </div>
+
+      {diagram.stages.length === 0 ? (
+        <div className="empty-canvas">
+          <p className="eyebrow">Blank Canvas</p>
+          <p className="empty-canvas-text">
+            Set your title and direction in the <strong>Diagram</strong> tab, then add
+            stages above or drop them in from the <strong>Library</strong>.
+          </p>
+        </div>
+      ) : (
+        <div className="scroller">
+          <svg
+            ref={svgRef}
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
+            role="img"
+            aria-label={diagram.title}
+            className="bento-svg"
+          >
+            <defs>
+              <marker
+                id="ar-ink"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 0 L 10 5 L 0 10 z" className="ah-ink" />
+              </marker>
+              <marker
+                id="ar-mute"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="5"
+                markerHeight="5"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 0 L 10 5 L 0 10 z" className="ah-mute" />
+              </marker>
+              {LOOP_COLORS.map((color, idx) => (
+                <marker
+                  key={idx}
+                  id={`ar-loop-${idx}`}
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="6.5"
+                  markerHeight="6.5"
+                  orient="auto-start-reverse"
+                >
+                  <path
+                    d="M 0 0 L 10 5 L 0 10 z"
+                    fill={idx === 0 ? 'var(--blue)' : color}
+                  />
+                </marker>
+              ))}
+            </defs>
+
+            {/* Top capability legend */}
+            {legendItems.map(({ cap, x }) => (
+              <g key={cap.id}>
+                <image
+                  href={`/icons/${cap.icon}`}
+                  className="mark-ld"
+                  x={x}
+                  y={LEGEND_Y - 12}
+                  width="13"
+                  height="13"
+                  preserveAspectRatio="xMidYMid meet"
+                />
+                <text className="s-note" x={x + 17} y={LEGEND_Y}>
+                  {cap.name}
+                </text>
+              </g>
+            ))}
+
+            {/* Stage rows */}
+            {rows.map((row, rIdx) => {
+              const arrowY = row.y + Math.min(93, Math.floor(row.maxTopAndTasks / 2));
+
+              return (
+                <g key={row.rowIdx}>
+                  {row.stages.map((layout) => {
+                    const {
+                      stage,
+                      globalIdx,
+                      x,
+                      y,
+                      descLines,
+                      peopleLines,
+                      activeCaps,
+                      cardHeight,
+                      maxTopAndTasks,
+                      gapAfter,
+                      isLastInRow,
+                    } = layout;
+                    const isSelected = stage.id === selectedStageId;
+                    const stageNum = String(globalIdx + 1).padStart(2, '0') + ':';
+                    const ctrlY = y + maxTopAndTasks;
+                    const ctrlHeight = cardHeight - maxTopAndTasks;
+
+                    let cursorY = y + 36;
+                    const descStartY = cursorY + 24;
+                    cursorY = descStartY + descLines.length * 18;
+
+                    const peopleStartY = cursorY + 6;
+                    if (peopleLines.length > 0) {
+                      cursorY += 8 + peopleLines.length * 16;
+                    }
+
+                    const tasksStartY = cursorY + 8;
+
+                    const gate = !isLastInRow ? stage.gateAfter ?? null : null;
+                    const gateCenterX = x + STAGE_WIDTH + gapAfter / 2;
+                    const gateBoxW = 114;
+                    const gateTagLabels =
+                      gate && diagram.options.showCitations
+                        ? gate.tagIds
+                            .map((id) => tagMap.get(id))
+                            .filter((l): l is string => Boolean(l))
+                        : [];
+
+                    return (
+                      <g key={stage.id}>
+                        <g
+                          className={`stage-group ${isSelected ? 'is-selected' : ''}`}
+                          onClick={() => onSelectStage(stage.id)}
+                          style={{ cursor: 'pointer' }}
+                        >
+                          <rect
+                            className={isSelected ? 's-box s-box-selected' : 's-box'}
+                            x={x}
+                            y={y}
+                            width={STAGE_WIDTH}
+                            height={cardHeight}
+                            rx="10"
+                          />
+
+                          <rect
+                            className="s-ctrl"
+                            x={x + 1}
+                            y={ctrlY}
+                            width={STAGE_WIDTH - 2}
+                            height={Math.max(0, ctrlHeight - 1)}
+                          />
+
+                          <text className="s-num" x={x + 14} y={y + 36}>
+                            {stageNum}
+                          </text>
+                          <text className="s-title" x={x + 38} y={y + 36}>
+                            {stage.title || 'Untitled'}
+                          </text>
+
+                          {descLines.map((line, lIdx) => (
+                            <text
+                              key={lIdx}
+                              className="s-desc"
+                              x={x + 14}
+                              y={descStartY + lIdx * 18}
+                            >
+                              {line}
+                            </text>
+                          ))}
+
+                          {/* Two-line Owner / Beneficiary on stage */}
+                          {peopleLines.map((line, pIdx) => (
+                            <text
+                              key={pIdx}
+                              className="s-meta"
+                              x={x + 14}
+                              y={peopleStartY + pIdx * 16}
+                            >
+                              {line}
+                            </text>
+                          ))}
+
+                          {/* Tasks list */}
+                          {stage.tasks.length > 0 && (
+                            <g>
+                              <text
+                                className="s-eyebrow"
+                                x={x + 14}
+                                y={tasksStartY + 10}
+                              >
+                                TASKS
+                              </text>
+                              {(() => {
+                                let ty = tasksStartY + 26;
+                                return stage.tasks.map((task) => {
+                                  const tDescLines = task.description
+                                    ? wrapText(task.description, 30)
+                                    : [];
+                                  const tPeopleLines = diagram.options.showPeople
+                                    ? getPeopleLines(task.owner, task.beneficiary, 30)
+                                    : [];
+                                  const blockStartY = ty;
+                                  ty +=
+                                    16 +
+                                    tDescLines.length * 15 +
+                                    tPeopleLines.length * 15 +
+                                    10;
+
+                                  return (
+                                    <g key={task.id}>
+                                      <circle
+                                        cx={x + 18}
+                                        cy={blockStartY - 4}
+                                        r="2.5"
+                                        className="ah-blue"
+                                      />
+                                      <text
+                                        className="s-task-title"
+                                        x={x + 27}
+                                        y={blockStartY}
+                                      >
+                                        {task.title}
+                                      </text>
+                                      {tDescLines.map((dl, dIdx) => (
+                                        <text
+                                          key={dIdx}
+                                          className="s-task-desc"
+                                          x={x + 27}
+                                          y={blockStartY + 15 + dIdx * 15}
+                                        >
+                                          {dl}
+                                        </text>
+                                      ))}
+                                      {tPeopleLines.map((pl, pIdx) => (
+                                        <text
+                                          key={pIdx}
+                                          className="s-meta"
+                                          x={x + 27}
+                                          y={
+                                            blockStartY +
+                                            15 +
+                                            tDescLines.length * 15 +
+                                            pIdx * 15
+                                          }
+                                        >
+                                          {pl}
+                                        </text>
+                                      ))}
+                                    </g>
+                                  );
+                                });
+                              })()}
+                            </g>
+                          )}
+
+                          <line
+                            className="s-rule"
+                            x1={x + 14}
+                            y1={ctrlY}
+                            x2={x + STAGE_WIDTH - 14}
+                            y2={ctrlY}
+                          />
+
+                          <text className="s-eyebrow" x={x + 14} y={ctrlY + 22}>
+                            LAUNCHDARKLY CAPABILITIES
+                          </text>
+                          {activeCaps.length === 0 ? (
+                            <text className="s-note" x={x + 14} y={ctrlY + 46}>
+                              No capabilities enabled
+                            </text>
+                          ) : (
+                            (() => {
+                              let capCursorY = ctrlY + 42;
+                              return activeCaps.map(
+                                ({ capId, status, pillRows, rowHeight }) => {
+                                  const cap = CAPABILITY_MAP[capId];
+                                  const capRowY = capCursorY;
+                                  capCursorY += rowHeight;
+                                  const textClass =
+                                    status === 'aspirational'
+                                      ? 's-family-aspirational'
+                                      : status === 'out-of-scope'
+                                        ? 's-family-out'
+                                        : 's-family';
+                                  const iconOpacity =
+                                    status === 'out-of-scope'
+                                      ? 0.35
+                                      : status === 'aspirational'
+                                        ? 0.7
+                                        : undefined;
+                                  return (
+                                    <g key={capId}>
+                                      <image
+                                        href={`/icons/${cap.icon}`}
+                                        className="mark-ld"
+                                        style={
+                                          iconOpacity !== undefined
+                                            ? { opacity: iconOpacity }
+                                            : undefined
+                                        }
+                                        x={x + 14}
+                                        y={capRowY - 12}
+                                        width="14"
+                                        height="14"
+                                        preserveAspectRatio="xMidYMid meet"
+                                      />
+                                      <text className={textClass} x={x + 38} y={capRowY}>
+                                        {cap.name}
+                                      </text>
+                                      {pillRows.map((rowPills, trIdx) => {
+                                        let pillX = x + 38;
+                                        const pillY = capRowY + 8 + trIdx * 22;
+                                        return (
+                                          <g key={trIdx}>
+                                            {rowPills.map((pill, pIdx) => {
+                                              const pillW = Math.max(
+                                                36,
+                                                pill.label.length * 6.4 + 14
+                                              );
+                                              const px = pillX;
+                                              pillX += pillW + 6;
+                                              const rectClass =
+                                                pill.kind === 'aspirational'
+                                                  ? 's-status-aspirational'
+                                                  : pill.kind === 'out-of-scope'
+                                                    ? 's-status-out'
+                                                    : 's-tag-pill';
+                                              const lblClass =
+                                                pill.kind === 'aspirational'
+                                                  ? 's-status-aspirational-text'
+                                                  : pill.kind === 'out-of-scope'
+                                                    ? 's-status-out-text'
+                                                    : 's-tag-text';
+                                              return (
+                                                <g key={`${pIdx}-${pill.label}`}>
+                                                  <rect
+                                                    className={rectClass}
+                                                    x={px}
+                                                    y={pillY}
+                                                    width={pillW}
+                                                    height="17"
+                                                    rx="8.5"
+                                                  />
+                                                  <text
+                                                    className={lblClass}
+                                                    x={px + 7}
+                                                    y={pillY + 12}
+                                                  >
+                                                    {pill.label}
+                                                  </text>
+                                                </g>
+                                              );
+                                            })}
+                                          </g>
+                                        );
+                                      })}
+                                    </g>
+                                  );
+                                }
+                              );
+                            })()
+                          )}
+                        </g>
+
+                        {/* Connector to next stage in same row (plain arrow or gate) */}
+                        {!isLastInRow && !gate && (
+                          <line
+                            className="s-flow"
+                            x1={x + STAGE_WIDTH + 3}
+                            y1={arrowY}
+                            x2={x + STAGE_WIDTH + gapAfter - 3}
+                            y2={arrowY}
+                            markerEnd="url(#ar-ink)"
+                          />
+                        )}
+
+                        {!isLastInRow && gate && (
+                          <g
+                            onClick={() => onSelectStage(stage.id)}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            <line
+                              className="s-flow"
+                              x1={x + STAGE_WIDTH + 2}
+                              y1={arrowY}
+                              x2={gateCenterX - gateBoxW / 2 - 2}
+                              y2={arrowY}
+                            />
+                            <line
+                              className="s-flow"
+                              x1={gateCenterX + gateBoxW / 2 + 2}
+                              y1={arrowY}
+                              x2={x + STAGE_WIDTH + gapAfter - 3}
+                              y2={arrowY}
+                              markerEnd="url(#ar-ink)"
+                            />
+                            <rect
+                              className={
+                                gate.type === 'automated'
+                                  ? 's-gate-auto'
+                                  : 's-gate-manual'
+                              }
+                              x={gateCenterX - gateBoxW / 2}
+                              y={arrowY - 22}
+                              width={gateBoxW}
+                              height={gate.label.trim() ? 44 : 28}
+                              rx="8"
+                            />
+                            <text
+                              className={
+                                gate.type === 'automated'
+                                  ? 's-gate-kind'
+                                  : 's-gate-kind-manual'
+                              }
+                              x={gateCenterX}
+                              y={arrowY - 5}
+                              textAnchor="middle"
+                            >
+                              {gate.type === 'automated'
+                                ? 'AUTO GATE'
+                                : 'MANUAL APPROVAL'}
+                            </text>
+                            {gate.label.trim() && (
+                              <text
+                                className="s-gate-label"
+                                x={gateCenterX}
+                                y={arrowY + 13}
+                                textAnchor="middle"
+                              >
+                                {gate.label.trim().slice(0, 18)}
+                              </text>
+                            )}
+                            {gateTagLabels.map((lbl, gIdx) => {
+                              const pw = Math.max(40, lbl.length * 6.4 + 14);
+                              const py =
+                                arrowY +
+                                (gate.label.trim() ? 28 : 12) +
+                                gIdx * 21;
+                              return (
+                                <g key={`${gIdx}-${lbl}`}>
+                                  <rect
+                                    className="s-tag-pill"
+                                    x={gateCenterX - pw / 2}
+                                    y={py}
+                                    width={pw}
+                                    height="17"
+                                    rx="8.5"
+                                  />
+                                  <text
+                                    className="s-tag-text"
+                                    x={gateCenterX}
+                                    y={py + 12}
+                                    textAnchor="middle"
+                                  >
+                                    {lbl}
+                                  </text>
+                                </g>
+                              );
+                            })}
+                          </g>
+                        )}
+                      </g>
+                    );
+                  })}
+
+                  {/* Row-to-row wrap connector */}
+                  {rIdx < rows.length - 1 && (() => {
+                    const lastStage = row.stages[row.stages.length - 1];
+                    const nextRow = rows[rIdx + 1];
+                    const nextFirst = nextRow.stages[0];
+                    const startX = lastStage.x + STAGE_WIDTH;
+                    const startY = arrowY;
+                    const midY = row.y + row.cardHeight + ROW_GAP / 2;
+                    const endX = nextFirst.x;
+                    const endY =
+                      nextRow.y +
+                      Math.min(93, Math.floor(nextRow.maxTopAndTasks / 2));
+
+                    return (
+                      <path
+                        className="s-row-connector"
+                        d={`M ${startX + 4} ${startY} L ${startX + 20} ${startY} L ${startX + 20} ${midY} L ${endX - 20} ${midY} L ${endX - 20} ${endY} L ${endX - 4} ${endY}`}
+                        markerEnd="url(#ar-mute)"
+                      />
+                    );
+                  })()}
+                </g>
+              );
+            })}
+
+            {/* Configurable feedback loops (nested inner/outer + restrained palette) */}
+            {placedLoops.map(({ loop, fromX, fromY, toX, toY, lane, colorIndex }) => {
+              const laneY = bottomOfStagesY + 34 + lane * 60;
+              const midX = (fromX + toX) / 2;
+              const strokeColor =
+                colorIndex === 0 ? 'var(--blue)' : LOOP_COLORS[colorIndex];
+              const dir = toX < fromX ? -1 : 1;
+              const radius = Math.min(10, Math.abs(toX - fromX) / 2);
+
+              return (
+                <g key={loop.id}>
+                  <path
+                    className="s-loopline"
+                    style={{ stroke: strokeColor }}
+                    d={`M ${fromX} ${fromY + 2} L ${fromX} ${laneY - radius} Q ${fromX} ${laneY} ${fromX + dir * radius} ${laneY} L ${toX - dir * radius} ${laneY} Q ${toX} ${laneY} ${toX} ${laneY - radius} L ${toX} ${toY + 6}`}
+                    markerEnd={`url(#ar-loop-${colorIndex})`}
+                  />
+                  {loop.label && (
+                    <text
+                      className="s-loop"
+                      style={{ fill: colorIndex === 0 ? undefined : strokeColor }}
+                      x={midX}
+                      y={laneY + 20}
+                      textAnchor="middle"
+                    >
+                      {loop.label}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      )}
+    </div>
+  );
+};

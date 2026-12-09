@@ -1,0 +1,1378 @@
+import React, { useRef, useState } from 'react';
+import { DiagramCanvas } from './components/DiagramCanvas';
+import { CAPABILITIES, PILLAR_LABELS } from './data/capabilities';
+import {
+  PIPELINE_TEMPLATES,
+  STAGE_TEMPLATES,
+  TASK_TEMPLATES,
+  makeId,
+} from './data/library';
+import {
+  CapabilityId,
+  CapabilityPillar,
+  CapabilityStatus,
+  Diagram,
+  FeedbackLoop,
+  GateType,
+  Stage,
+  Task,
+} from './types';
+import {
+  exportDiagramHtml,
+  exportDiagramSvg,
+  parseDiagramJson,
+  saveDiagramJson,
+} from './utils/export';
+
+function instantiateTemplate(templateId: string): Diagram {
+  const tpl =
+    PIPELINE_TEMPLATES.find((t) => t.id === templateId) ?? PIPELINE_TEMPLATES[0];
+  return {
+    ...JSON.parse(JSON.stringify(tpl.diagram)),
+    id: makeId('diagram'),
+  };
+}
+
+type InspectorTab = 'diagram' | 'stage' | 'library';
+
+export function App() {
+  const [diagram, setDiagram] = useState<Diagram>(() =>
+    instantiateTemplate('cicd-reference')
+  );
+  const [selectedStageId, setSelectedStageId] = useState<string | null>(
+    () => diagram.stages[0]?.id ?? null
+  );
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('diagram');
+  const [newStageName, setNewStageName] = useState('');
+  const [newTagLabel, setNewTagLabel] = useState('');
+  const [draggedStageId, setDraggedStageId] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerWidth, setDrawerWidth] = useState(360);
+  const [isResizing, setIsResizing] = useState(false);
+
+  const svgRef = useRef<SVGSVGElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const startResizingDrawer = (e: React.PointerEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+    const startX = e.clientX;
+    const startWidth = drawerWidth;
+
+    const onMove = (ev: PointerEvent) => {
+      const delta = startX - ev.clientX;
+      const next = Math.min(640, Math.max(280, startWidth + delta));
+      setDrawerWidth(next);
+    };
+    const onUp = () => {
+      setIsResizing(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const selectedStageIndex = diagram.stages.findIndex(
+    (s) => s.id === selectedStageId
+  );
+  const selectedStage =
+    (selectedStageIndex >= 0 ? diagram.stages[selectedStageIndex] : diagram.stages[0]) ??
+    null;
+  const effectiveStageIdx =
+    selectedStageIndex >= 0 ? selectedStageIndex : selectedStage ? 0 : -1;
+  const hasNextStage =
+    effectiveStageIdx >= 0 && effectiveStageIdx < diagram.stages.length - 1;
+
+  const notify = (msg: string) => {
+    setStatusMsg(msg);
+    window.setTimeout(() => setStatusMsg(null), 2600);
+  };
+
+  const handleClearCanvas = () => {
+    const ok = window.confirm(
+      'Clear the canvas? This removes all stages and feedback loops so you can start from scratch.'
+    );
+    if (!ok) return;
+    setDiagram((prev) => ({
+      ...prev,
+      eyebrow: 'LaunchDarkly',
+      title: 'Untitled Pipeline',
+      lede: 'Describe the delivery flow and what this diagram captures.',
+      stages: [],
+      feedbackLoops: [],
+    }));
+    setSelectedStageId(null);
+    setInspectorTab('diagram');
+    notify('Canvas cleared');
+  };
+
+  const updateStage = (stageId: string, updater: (stage: Stage) => Stage) => {
+    setDiagram((prev) => ({
+      ...prev,
+      stages: prev.stages.map((s) => (s.id === stageId ? updater(s) : s)),
+    }));
+  };
+
+  const addCustomStage = (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newStageName.trim();
+    if (!title) return;
+    const newStage: Stage = {
+      id: makeId('stage'),
+      title,
+      description: 'Describe what happens in this stage.',
+      owner: '',
+      beneficiary: '',
+      tasks: [],
+      capabilities: ['feature-management'],
+    };
+    setDiagram((prev) => ({ ...prev, stages: [...prev.stages, newStage] }));
+    setSelectedStageId(newStage.id);
+    setNewStageName('');
+    setInspectorTab('stage');
+  };
+
+  const addStageFromTemplate = (templateId: string) => {
+    const tpl = STAGE_TEMPLATES.find((s) => s.id === templateId);
+    if (!tpl) return;
+    const cloned: Stage = {
+      ...JSON.parse(JSON.stringify(tpl.stage)),
+      id: makeId('stage'),
+      tasks: tpl.stage.tasks.map((t) => ({ ...t, id: makeId('task') })),
+    };
+    setDiagram((prev) => ({ ...prev, stages: [...prev.stages, cloned] }));
+    setSelectedStageId(cloned.id);
+    notify(`Added stage "${cloned.title}"`);
+  };
+
+  const deleteStage = (stageId: string) => {
+    setDiagram((prev) => {
+      const nextStages = prev.stages.filter((s) => s.id !== stageId);
+      const nextLoops = prev.feedbackLoops.filter(
+        (l) => l.fromStageId !== stageId && l.toStageId !== stageId
+      );
+      if (selectedStageId === stageId) {
+        setSelectedStageId(nextStages[0]?.id ?? null);
+      }
+      if (nextStages.length === 0) {
+        setInspectorTab('diagram');
+      }
+      return { ...prev, stages: nextStages, feedbackLoops: nextLoops };
+    });
+  };
+
+  const moveStage = (stageId: string, delta: -1 | 1) => {
+    setDiagram((prev) => {
+      const idx = prev.stages.findIndex((s) => s.id === stageId);
+      const target = idx + delta;
+      if (idx < 0 || target < 0 || target >= prev.stages.length) return prev;
+      const next = [...prev.stages];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return { ...prev, stages: next };
+    });
+  };
+
+  const reorderStageByDrop = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    setDiagram((prev) => {
+      const fromIdx = prev.stages.findIndex((s) => s.id === fromId);
+      const toIdx = prev.stages.findIndex((s) => s.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const next = [...prev.stages];
+      const [item] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, item);
+      return { ...prev, stages: next };
+    });
+  };
+
+  const toggleStageCapability = (stageId: string, capId: CapabilityId) => {
+    updateStage(stageId, (stage) => {
+      const exists = stage.capabilities.includes(capId);
+      return {
+        ...stage,
+        capabilities: exists
+          ? stage.capabilities.filter((c) => c !== capId)
+          : [...stage.capabilities, capId],
+      };
+    });
+  };
+
+  const setCapabilityStatus = (
+    stageId: string,
+    capId: CapabilityId,
+    status: CapabilityStatus
+  ) => {
+    updateStage(stageId, (stage) => ({
+      ...stage,
+      capabilityStatus: {
+        ...stage.capabilityStatus,
+        [capId]: status,
+      },
+    }));
+  };
+
+  const toggleCapabilityTag = (
+    stageId: string,
+    capId: CapabilityId,
+    tagId: string
+  ) => {
+    updateStage(stageId, (stage) => {
+      const current = stage.capabilityCitations?.[capId] ?? [];
+      const exists = current.includes(tagId);
+      const next = exists
+        ? current.filter((id) => id !== tagId)
+        : [...current, tagId];
+      return {
+        ...stage,
+        capabilityCitations: {
+          ...stage.capabilityCitations,
+          [capId]: next,
+        },
+      };
+    });
+  };
+
+  const createTag = (label: string): string | null => {
+    const trimmed = label.trim();
+    if (!trimmed) return null;
+    const existing = diagram.tags.find(
+      (t) => t.label.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) return existing.id;
+    const id = makeId('tag');
+    setDiagram((prev) => ({
+      ...prev,
+      tags: [...prev.tags, { id, label: trimmed }],
+    }));
+    return id;
+  };
+
+  const createAndAttachTag = (
+    stageId: string,
+    capId: CapabilityId,
+    label: string
+  ) => {
+    const tagId = createTag(label);
+    if (!tagId) return;
+    updateStage(stageId, (stage) => {
+      const current = stage.capabilityCitations?.[capId] ?? [];
+      if (current.includes(tagId)) return stage;
+      return {
+        ...stage,
+        capabilityCitations: {
+          ...stage.capabilityCitations,
+          [capId]: [...current, tagId],
+        },
+      };
+    });
+  };
+
+  const setStageGateType = (stageId: string, type: GateType | 'none') => {
+    updateStage(stageId, (stage) => {
+      if (type === 'none') {
+        return { ...stage, gateAfter: null };
+      }
+      return {
+        ...stage,
+        gateAfter: {
+          type,
+          label: stage.gateAfter?.label ?? '',
+          tagIds: stage.gateAfter?.tagIds ?? [],
+        },
+      };
+    });
+  };
+
+  const toggleGateTag = (stageId: string, tagId: string) => {
+    updateStage(stageId, (stage) => {
+      if (!stage.gateAfter) return stage;
+      const exists = stage.gateAfter.tagIds.includes(tagId);
+      return {
+        ...stage,
+        gateAfter: {
+          ...stage.gateAfter,
+          tagIds: exists
+            ? stage.gateAfter.tagIds.filter((id) => id !== tagId)
+            : [...stage.gateAfter.tagIds, tagId],
+        },
+      };
+    });
+  };
+
+  const createAndAttachGateTag = (stageId: string, label: string) => {
+    const tagId = createTag(label);
+    if (!tagId) return;
+    updateStage(stageId, (stage) => {
+      if (!stage.gateAfter) return stage;
+      if (stage.gateAfter.tagIds.includes(tagId)) return stage;
+      return {
+        ...stage,
+        gateAfter: {
+          ...stage.gateAfter,
+          tagIds: [...stage.gateAfter.tagIds, tagId],
+        },
+      };
+    });
+  };
+
+  const renameTag = (tagId: string, label: string) => {
+    setDiagram((prev) => ({
+      ...prev,
+      tags: prev.tags.map((t) => (t.id === tagId ? { ...t, label } : t)),
+    }));
+  };
+
+  const deleteTag = (tagId: string) => {
+    setDiagram((prev) => ({
+      ...prev,
+      tags: prev.tags.filter((t) => t.id !== tagId),
+      stages: prev.stages.map((s) => {
+        const nextCitations: Partial<Record<CapabilityId, string[]>> = {};
+        if (s.capabilityCitations) {
+          for (const [k, ids] of Object.entries(s.capabilityCitations)) {
+            if (ids) {
+              nextCitations[k as CapabilityId] = ids.filter((id) => id !== tagId);
+            }
+          }
+        }
+        const nextGate = s.gateAfter
+          ? {
+              ...s.gateAfter,
+              tagIds: s.gateAfter.tagIds.filter((id) => id !== tagId),
+            }
+          : s.gateAfter;
+        return { ...s, capabilityCitations: nextCitations, gateAfter: nextGate };
+      }),
+    }));
+  };
+
+  const addFeedbackLoop = () => {
+    if (diagram.stages.length < 2) return;
+    const fromStage = diagram.stages[diagram.stages.length - 1];
+    const toStage = diagram.stages[0];
+    const newLoop: FeedbackLoop = {
+      id: makeId('loop'),
+      fromStageId: fromStage.id,
+      toStageId: toStage.id,
+      label: 'Feedback loop back to an earlier stage.',
+    };
+    setDiagram((prev) => ({
+      ...prev,
+      options: { ...prev.options, showFeedbackLoop: true },
+      feedbackLoops: [...prev.feedbackLoops, newLoop],
+    }));
+  };
+
+  const updateFeedbackLoop = (loopId: string, patch: Partial<FeedbackLoop>) => {
+    setDiagram((prev) => ({
+      ...prev,
+      feedbackLoops: prev.feedbackLoops.map((l) =>
+        l.id === loopId ? { ...l, ...patch } : l
+      ),
+    }));
+  };
+
+  const deleteFeedbackLoop = (loopId: string) => {
+    setDiagram((prev) => ({
+      ...prev,
+      feedbackLoops: prev.feedbackLoops.filter((l) => l.id !== loopId),
+    }));
+  };
+
+  const addBlankTask = (stageId: string) => {
+    const newTask: Task = {
+      id: makeId('task'),
+      title: 'New task',
+      description: '',
+      owner: '',
+      beneficiary: '',
+      capabilities: [],
+    };
+    updateStage(stageId, (s) => ({ ...s, tasks: [...s.tasks, newTask] }));
+  };
+
+  const addTaskFromTemplate = (stageId: string, templateId: string) => {
+    const tpl = TASK_TEMPLATES.find((t) => t.id === templateId);
+    if (!tpl) return;
+    const cloned: Task = {
+      ...JSON.parse(JSON.stringify(tpl.task)),
+      id: makeId('task'),
+    };
+    updateStage(stageId, (s) => ({ ...s, tasks: [...s.tasks, cloned] }));
+    notify(`Added task "${cloned.title}"`);
+  };
+
+  const updateTask = (
+    stageId: string,
+    taskId: string,
+    patch: Partial<Task>
+  ) => {
+    updateStage(stageId, (s) => ({
+      ...s,
+      tasks: s.tasks.map((t) => (t.id === taskId ? { ...t, ...patch } : t)),
+    }));
+  };
+
+  const deleteTask = (stageId: string, taskId: string) => {
+    updateStage(stageId, (s) => ({
+      ...s,
+      tasks: s.tasks.filter((t) => t.id !== taskId),
+    }));
+  };
+
+  const togglePillar = (pillar: CapabilityPillar) => {
+    setDiagram((prev) => ({
+      ...prev,
+      options: {
+        ...prev.options,
+        enabledPillars: {
+          ...prev.options.enabledPillars,
+          [pillar]: !prev.options.enabledPillars[pillar],
+        },
+      },
+    }));
+  };
+
+  const handleLoadJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const loaded = parseDiagramJson(String(reader.result));
+        setDiagram(loaded);
+        setSelectedStageId(loaded.stages[0]?.id ?? null);
+        if (loaded.stages.length === 0) setInspectorTab('diagram');
+        notify(`Loaded ${file.name}`);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Failed to parse JSON');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const loadPipelineTemplate = (templateId: string) => {
+    const next = instantiateTemplate(templateId);
+    setDiagram(next);
+    setSelectedStageId(next.stages[0]?.id ?? null);
+    notify(`Loaded template "${next.title}"`);
+  };
+
+  return (
+    <div className="app-shell">
+      {/* Top Toolbar */}
+      <header className="topbar">
+        <div className="topbar-left">
+          <span className="brand">bento</span>
+          <select
+            className="select-input"
+            aria-label="Load pipeline template"
+            defaultValue="cicd-reference"
+            onChange={(e) => loadPipelineTemplate(e.target.value)}
+          >
+            {PIPELINE_TEMPLATES.map((t) => (
+              <option key={t.id} value={t.id}>
+                Template: {t.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn-danger-outline"
+            onClick={handleClearCanvas}
+            title="Clear all stages and start blank"
+          >
+            Clear Canvas
+          </button>
+        </div>
+
+        <div className="topbar-center">
+          {(Object.keys(PILLAR_LABELS) as CapabilityPillar[]).map((pillar) => {
+            const active = diagram.options.enabledPillars[pillar];
+            return (
+              <button
+                key={pillar}
+                type="button"
+                className={`pill-toggle ${active ? 'is-on' : ''}`}
+                onClick={() => togglePillar(pillar)}
+                title={`Toggle ${PILLAR_LABELS[pillar]} capabilities`}
+              >
+                {PILLAR_LABELS[pillar]}
+              </button>
+            );
+          })}
+          <span className="divider-v" />
+          <button
+            type="button"
+            className={`pill-toggle ${diagram.options.showPeople ? 'is-on' : ''}`}
+            onClick={() =>
+              setDiagram((prev) => ({
+                ...prev,
+                options: { ...prev.options, showPeople: !prev.options.showPeople },
+              }))
+            }
+          >
+            Owner / User
+          </button>
+          <button
+            type="button"
+            className={`pill-toggle ${diagram.options.showCitations ? 'is-on' : ''}`}
+            onClick={() =>
+              setDiagram((prev) => ({
+                ...prev,
+                options: {
+                  ...prev.options,
+                  showCitations: !prev.options.showCitations,
+                },
+              }))
+            }
+          >
+            Citations
+          </button>
+          <button
+            type="button"
+            className={`pill-toggle ${diagram.options.showFeedbackLoop ? 'is-on' : ''}`}
+            onClick={() =>
+              setDiagram((prev) => ({
+                ...prev,
+                options: {
+                  ...prev.options,
+                  showFeedbackLoop: !prev.options.showFeedbackLoop,
+                },
+              }))
+            }
+          >
+            Feedback Loops
+          </button>
+        </div>
+
+        <div className="topbar-right">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              saveDiagramJson(diagram);
+              notify('Saved .bento.json');
+            }}
+          >
+            Save JSON
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Load JSON
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.bento.json"
+            style={{ display: 'none' }}
+            onChange={handleLoadJson}
+          />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              exportDiagramSvg(diagram, svgRef.current);
+              notify('Exported SVG');
+            }}
+          >
+            Export SVG
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              exportDiagramHtml(diagram, svgRef.current);
+              notify('Exported HTML');
+            }}
+          >
+            Export HTML
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setDrawerOpen((prev) => !prev)}
+            title={drawerOpen ? 'Collapse inspector drawer' : 'Expand inspector drawer'}
+          >
+            {drawerOpen ? 'Hide Panel »' : '« Show Panel'}
+          </button>
+        </div>
+      </header>
+
+      {statusMsg && <div className="toast">{statusMsg}</div>}
+
+      {/* Main Split Workspace */}
+      <div
+        className={`workspace ${isResizing ? 'is-resizing' : ''}`}
+        style={{
+          gridTemplateColumns: drawerOpen
+            ? `minmax(0, 1fr) 6px ${drawerWidth}px`
+            : 'minmax(0, 1fr)',
+        }}
+      >
+        <main className="canvas-pane">
+          {/* Quick-add stage & Drag-and-drop / button reorder strip */}
+          <div className="stage-strip">
+            <form className="quick-add-form" onSubmit={addCustomStage}>
+              <input
+                type="text"
+                className="text-input"
+                placeholder="Add stage name (e.g. Security, Staging)..."
+                value={newStageName}
+                onChange={(e) => setNewStageName(e.target.value)}
+              />
+              <button type="submit" className="btn btn-primary">
+                + Stage
+              </button>
+            </form>
+
+            {diagram.stages.length > 0 && (
+              <div className="stage-chips" role="list" aria-label="Reorder stages">
+                {diagram.stages.map((stage, idx) => {
+                  const isSelected = stage.id === selectedStage?.id;
+                  return (
+                    <div
+                      key={stage.id}
+                      role="listitem"
+                      draggable
+                      onDragStart={() => setDraggedStageId(stage.id)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (draggedStageId) {
+                          reorderStageByDrop(draggedStageId, stage.id);
+                          setDraggedStageId(null);
+                        }
+                      }}
+                      className={`stage-chip ${isSelected ? 'is-selected' : ''}`}
+                      onClick={() => {
+                        setSelectedStageId(stage.id);
+                        setInspectorTab('stage');
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="chip-arrow"
+                        disabled={idx === 0}
+                        title="Move stage left"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          moveStage(stage.id, -1);
+                        }}
+                      >
+                        &larr;
+                      </button>
+                      <span className="chip-num">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className="chip-name">{stage.title}</span>
+                      <button
+                        type="button"
+                        className="chip-arrow"
+                        disabled={idx === diagram.stages.length - 1}
+                        title="Move stage right"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          moveStage(stage.id, 1);
+                        }}
+                      >
+                        &rarr;
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <DiagramCanvas
+            diagram={diagram}
+            selectedStageId={selectedStage?.id ?? null}
+            onSelectStage={(id) => {
+              setSelectedStageId(id);
+              setInspectorTab('stage');
+              setDrawerOpen(true);
+            }}
+            svgRef={svgRef}
+          />
+        </main>
+
+        {/* Drag handle to resize inspector */}
+        {drawerOpen && (
+          <div
+            className="drawer-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize inspector panel"
+            onPointerDown={startResizingDrawer}
+          />
+        )}
+
+        {/* Right Inspector Panel — Diagram tab first */}
+        {drawerOpen && (
+        <aside className="inspector">
+          <div className="inspector-tabs">
+            <button
+              type="button"
+              className={`tab-btn ${inspectorTab === 'diagram' ? 'is-active' : ''}`}
+              onClick={() => setInspectorTab('diagram')}
+            >
+              Diagram
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${inspectorTab === 'stage' ? 'is-active' : ''}`}
+              onClick={() => setInspectorTab('stage')}
+            >
+              Stage &amp; Tasks
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${inspectorTab === 'library' ? 'is-active' : ''}`}
+              onClick={() => setInspectorTab('library')}
+            >
+              Library
+            </button>
+          </div>
+
+          <div className="inspector-body">
+            {inspectorTab === 'diagram' && (
+              <div className="inspector-section">
+                <h2>Diagram Header</h2>
+                <label className="field">
+                  <span>Eyebrow</span>
+                  <input
+                    type="text"
+                    className="text-input"
+                    value={diagram.eyebrow}
+                    onChange={(e) =>
+                      setDiagram((prev) => ({ ...prev, eyebrow: e.target.value }))
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span>Title</span>
+                  <input
+                    type="text"
+                    className="text-input"
+                    value={diagram.title}
+                    onChange={(e) =>
+                      setDiagram((prev) => ({ ...prev, title: e.target.value }))
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span>Lede</span>
+                  <textarea
+                    className="text-input"
+                    rows={3}
+                    value={diagram.lede}
+                    onChange={(e) =>
+                      setDiagram((prev) => ({ ...prev, lede: e.target.value }))
+                    }
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Layout Wrap (Stages per Row)</span>
+                  <select
+                    className="select-input"
+                    value={diagram.options.stagesPerRow ?? 'none'}
+                    onChange={(e) => {
+                      const val =
+                        e.target.value === 'none' ? null : Number(e.target.value);
+                      setDiagram((prev) => ({
+                        ...prev,
+                        options: { ...prev.options, stagesPerRow: val },
+                      }));
+                    }}
+                  >
+                    <option value="none">No wrap (single horizontal row)</option>
+                    <option value="4">4 stages per row</option>
+                    <option value="5">5 stages per row</option>
+                    <option value="6">6 stages per row</option>
+                  </select>
+                </label>
+
+                <hr className="rule" />
+
+                <div className="section-header">
+                  <h2>Feedback Loops ({diagram.feedbackLoops.length})</h2>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={diagram.stages.length < 2}
+                    onClick={addFeedbackLoop}
+                  >
+                    + Add Loop
+                  </button>
+                </div>
+                {diagram.feedbackLoops.length === 0 ? (
+                  <p className="empty-hint">
+                    No feedback loops. Add at least two stages to connect a return arrow.
+                  </p>
+                ) : (
+                  <div className="task-list">
+                    {diagram.feedbackLoops.map((loop, loopIdx) => {
+                      const dotColors = ['#405BFF', '#0EA5C6', '#7C5CFF', '#D97706'];
+                      const dotColor = dotColors[loopIdx % dotColors.length];
+                      return (
+                      <div key={loop.id} className="task-card">
+                        <div className="task-card-top">
+                          <span className="badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <span
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: '50%',
+                                background: dotColor,
+                                display: 'inline-block',
+                              }}
+                            />
+                            Feedback Loop
+                          </span>
+                          <button
+                            type="button"
+                            className="btn-danger-link"
+                            onClick={() => deleteFeedbackLoop(loop.id)}
+                          >
+                            &times;
+                          </button>
+                        </div>
+                        <div className="field-row">
+                          <label className="field">
+                            <span>From stage</span>
+                            <select
+                              className="select-input"
+                              value={loop.fromStageId}
+                              onChange={(e) =>
+                                updateFeedbackLoop(loop.id, {
+                                  fromStageId: e.target.value,
+                                })
+                              }
+                            >
+                              {diagram.stages.map((s, idx) => (
+                                <option key={s.id} value={s.id}>
+                                  {String(idx + 1).padStart(2, '0')}: {s.title}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="field">
+                            <span>To stage</span>
+                            <select
+                              className="select-input"
+                              value={loop.toStageId}
+                              onChange={(e) =>
+                                updateFeedbackLoop(loop.id, {
+                                  toStageId: e.target.value,
+                                })
+                              }
+                            >
+                              {diagram.stages.map((s, idx) => (
+                                <option key={s.id} value={s.id}>
+                                  {String(idx + 1).padStart(2, '0')}: {s.title}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <input
+                          type="text"
+                          className="text-input"
+                          placeholder="Loop caption..."
+                          value={loop.label}
+                          onChange={(e) =>
+                            updateFeedbackLoop(loop.id, { label: e.target.value })
+                          }
+                        />
+                      </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <hr className="rule" />
+
+                <h2>Tag Library ({diagram.tags.length})</h2>
+                <p className="empty-hint">
+                  Define reusable teams or phrases once, then cite them on capabilities or gates.
+                </p>
+                <form
+                  className="tag-manager-row"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (createTag(newTagLabel)) {
+                      setNewTagLabel('');
+                    }
+                  }}
+                >
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder="New tag (e.g. Checkout Team, SOC-2)..."
+                    value={newTagLabel}
+                    onChange={(e) => setNewTagLabel(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-sm">
+                    + Tag
+                  </button>
+                </form>
+                <div className="cap-grid">
+                  {diagram.tags.map((tag) => (
+                    <div key={tag.id} className="tag-manager-row">
+                      <input
+                        type="text"
+                        className="text-input"
+                        value={tag.label}
+                        onChange={(e) => renameTag(tag.id, e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn-danger-link"
+                        title="Delete tag"
+                        onClick={() => deleteTag(tag.id)}
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {inspectorTab === 'stage' && !selectedStage && (
+              <div className="inspector-section">
+                <h2>No Stage Selected</h2>
+                <p className="empty-hint">
+                  Add a stage above or pick one from the Library tab to edit its details.
+                </p>
+              </div>
+            )}
+
+            {inspectorTab === 'stage' && selectedStage && (
+              <div className="inspector-section">
+                <div className="section-header">
+                  <h2>Stage Details</h2>
+                  <button
+                    type="button"
+                    className="btn-danger-link"
+                    onClick={() => deleteStage(selectedStage.id)}
+                  >
+                    Delete stage
+                  </button>
+                </div>
+
+                <label className="field">
+                  <span>Title</span>
+                  <input
+                    type="text"
+                    className="text-input"
+                    value={selectedStage.title}
+                    onChange={(e) =>
+                      updateStage(selectedStage.id, (s) => ({
+                        ...s,
+                        title: e.target.value,
+                      }))
+                    }
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Description</span>
+                  <textarea
+                    className="text-input"
+                    rows={2}
+                    value={selectedStage.description}
+                    onChange={(e) =>
+                      updateStage(selectedStage.id, (s) => ({
+                        ...s,
+                        description: e.target.value,
+                      }))
+                    }
+                  />
+                </label>
+
+                <div className="field-row">
+                  <label className="field">
+                    <span>Owner</span>
+                    <input
+                      type="text"
+                      className="text-input"
+                      placeholder="Who owns this stage?"
+                      value={selectedStage.owner}
+                      onChange={(e) =>
+                        updateStage(selectedStage.id, (s) => ({
+                          ...s,
+                          owner: e.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>User / Beneficiary</span>
+                    <input
+                      type="text"
+                      className="text-input"
+                      placeholder="Who benefits?"
+                      value={selectedStage.beneficiary}
+                      onChange={(e) =>
+                        updateStage(selectedStage.id, (s) => ({
+                          ...s,
+                          beneficiary: e.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
+
+                {/* Gate / Approval between this stage and the next */}
+                {hasNextStage && (
+                  <div className="field">
+                    <span>Gate / Approval After This Stage</span>
+                    <div className="gate-radios">
+                      {(['none', 'automated', 'manual'] as const).map((mode) => {
+                        const currentMode = selectedStage.gateAfter?.type ?? 'none';
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            className={`pill-toggle ${currentMode === mode ? 'is-on' : ''}`}
+                            onClick={() => setStageGateType(selectedStage.id, mode)}
+                          >
+                            {mode === 'none'
+                              ? 'None'
+                              : mode === 'automated'
+                                ? 'Automated'
+                                : 'Manual'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {selectedStage.gateAfter && (
+                      <div className="gate-details">
+                        <input
+                          type="text"
+                          className="text-input"
+                          placeholder="Gate label (e.g. CI checks, Change Board)"
+                          value={selectedStage.gateAfter.label}
+                          onChange={(e) =>
+                            updateStage(selectedStage.id, (s) =>
+                              s.gateAfter
+                                ? {
+                                    ...s,
+                                    gateAfter: {
+                                      ...s.gateAfter,
+                                      label: e.target.value,
+                                    },
+                                  }
+                                : s
+                            )
+                          }
+                        />
+                        <div className="cap-tags-picker" style={{ paddingLeft: 0 }}>
+                          {diagram.tags.map((tag) => {
+                            const isAttached =
+                              selectedStage.gateAfter!.tagIds.includes(tag.id);
+                            return (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                className={`tag-chip ${isAttached ? 'is-selected' : ''}`}
+                                onClick={() =>
+                                  toggleGateTag(selectedStage.id, tag.id)
+                                }
+                              >
+                                {tag.label}
+                              </button>
+                            );
+                          })}
+                          <input
+                            type="text"
+                            className="tag-inline-input"
+                            placeholder="+ cite tag"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                const val = e.currentTarget.value;
+                                if (val.trim()) {
+                                  createAndAttachGateTag(selectedStage.id, val);
+                                  e.currentTarget.value = '';
+                                }
+                              }
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <hr className="rule" />
+
+                <div className="section-header">
+                  <h2>Tasks ({selectedStage.tasks.length})</h2>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => addBlankTask(selectedStage.id)}
+                  >
+                    + Add Task
+                  </button>
+                </div>
+
+                {selectedStage.tasks.length === 0 ? (
+                  <p className="empty-hint">
+                    No tasks yet. Add one above or pick from the Library tab.
+                  </p>
+                ) : (
+                  <div className="task-list">
+                    {selectedStage.tasks.map((task) => (
+                      <div key={task.id} className="task-card">
+                        <div className="task-card-top">
+                          <input
+                            type="text"
+                            className="text-input task-title-input"
+                            value={task.title}
+                            placeholder="Task title"
+                            onChange={(e) =>
+                              updateTask(selectedStage.id, task.id, {
+                                title: e.target.value,
+                              })
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="btn-danger-link"
+                            onClick={() => deleteTask(selectedStage.id, task.id)}
+                          >
+                            &times;
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          className="text-input"
+                          value={task.description}
+                          placeholder="Short description"
+                          onChange={(e) =>
+                            updateTask(selectedStage.id, task.id, {
+                              description: e.target.value,
+                            })
+                          }
+                        />
+                        <div className="field-row">
+                          <input
+                            type="text"
+                            className="text-input"
+                            value={task.owner}
+                            placeholder="Owner"
+                            onChange={(e) =>
+                              updateTask(selectedStage.id, task.id, {
+                                owner: e.target.value,
+                              })
+                            }
+                          />
+                          <input
+                            type="text"
+                            className="text-input"
+                            value={task.beneficiary}
+                            placeholder="User / Beneficiary"
+                            onChange={(e) =>
+                              updateTask(selectedStage.id, task.id, {
+                                beneficiary: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <hr className="rule" />
+
+                <div className="field">
+                  <span>LaunchDarkly Capabilities &amp; Citations</span>
+                  <div className="cap-grid">
+                    {CAPABILITIES.map((cap) => {
+                      const checked = selectedStage.capabilities.includes(cap.id);
+                      const pillarEnabled =
+                        diagram.options.enabledPillars[cap.pillar];
+                      const currentStatus: CapabilityStatus =
+                        selectedStage.capabilityStatus?.[cap.id] ?? 'current';
+                      const attachedTags =
+                        selectedStage.capabilityCitations?.[cap.id] ?? [];
+                      return (
+                        <div
+                          key={cap.id}
+                          className={`cap-item ${!pillarEnabled ? 'is-dimmed' : ''}`}
+                        >
+                          <label className="cap-item-head">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                toggleStageCapability(selectedStage.id, cap.id)
+                              }
+                            />
+                            <img
+                              src={`/icons/${cap.icon}`}
+                              alt=""
+                              width={14}
+                              height={14}
+                            />
+                            <span>{cap.name}</span>
+                          </label>
+                          {checked && (
+                            <>
+                              <div className="cap-status-row">
+                                {(
+                                  [
+                                    { id: 'current', label: 'Current' },
+                                    { id: 'aspirational', label: 'Aspirational' },
+                                    { id: 'out-of-scope', label: 'Not in scope' },
+                                  ] as const
+                                ).map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    className={`status-btn ${
+                                      currentStatus === opt.id ? 'is-active' : ''
+                                    } ${
+                                      opt.id === 'aspirational'
+                                        ? 'is-aspirational'
+                                        : opt.id === 'out-of-scope'
+                                          ? 'is-out'
+                                          : ''
+                                    }`}
+                                    onClick={() =>
+                                      setCapabilityStatus(
+                                        selectedStage.id,
+                                        cap.id,
+                                        opt.id
+                                      )
+                                    }
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="cap-tags-picker">
+                                {diagram.tags.map((tag) => {
+                                  const isAttached = attachedTags.includes(tag.id);
+                                  return (
+                                    <button
+                                      key={tag.id}
+                                      type="button"
+                                      className={`tag-chip ${isAttached ? 'is-selected' : ''}`}
+                                      onClick={() =>
+                                        toggleCapabilityTag(
+                                          selectedStage.id,
+                                          cap.id,
+                                          tag.id
+                                        )
+                                      }
+                                    >
+                                      {tag.label}
+                                    </button>
+                                  );
+                                })}
+                                <input
+                                  type="text"
+                                  className="tag-inline-input"
+                                  placeholder="+ new tag"
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      const val = e.currentTarget.value;
+                                      if (val.trim()) {
+                                        createAndAttachTag(
+                                          selectedStage.id,
+                                          cap.id,
+                                          val
+                                        );
+                                        e.currentTarget.value = '';
+                                      }
+                                    }
+                                  }}
+                                />
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {inspectorTab === 'library' && (
+              <div className="inspector-section">
+                <h2>Stage Library</h2>
+                <p className="empty-hint">Click to append a stage to your pipeline.</p>
+                <div className="library-list">
+                  {STAGE_TEMPLATES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className="library-item"
+                      onClick={() => addStageFromTemplate(st.id)}
+                    >
+                      <div className="library-item-title">
+                        <span>{st.name}</span>
+                        <span className="badge">{st.category}</span>
+                      </div>
+                      <p className="library-item-desc">
+                        {st.stage.description || 'Empty stage ready to customize.'}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+
+                <hr className="rule" />
+
+                <h2>Task Library</h2>
+                <p className="empty-hint">
+                  {selectedStage
+                    ? `Click to attach to "${selectedStage.title}".`
+                    : 'Select a stage first to attach tasks.'}
+                </p>
+                <div className="library-list">
+                  {TASK_TEMPLATES.map((tt) => (
+                    <button
+                      key={tt.id}
+                      type="button"
+                      className="library-item"
+                      disabled={!selectedStage}
+                      onClick={() =>
+                        selectedStage && addTaskFromTemplate(selectedStage.id, tt.id)
+                      }
+                    >
+                      <div className="library-item-title">
+                        <span>{tt.name}</span>
+                        <span className="badge">{tt.category}</span>
+                      </div>
+                      <p className="library-item-desc">
+                        {tt.task.description || 'Empty task ready to customize.'}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </aside>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default App;

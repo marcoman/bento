@@ -1,0 +1,166 @@
+import { Diagram } from '../types';
+
+// TODO: Add something to absorb a GitHub Actions pipeline (.github/workflows/*.yml)
+// TODO: Add a Jenkinsfile import
+// TODO: Add a GitLab CI import (.gitlab-ci.yml)
+// TODO: Export to a shared drive (Google Drive, OneDrive, etc.)
+// TODO: Add support to identify context, and render a context view
+// TODO: Evaluate Fork stage type (2+ parallel branches) if customers need branching beyond parallel stage tasks
+
+const EMBEDDED_SVG_STYLES = `
+  :root {
+    --bg: #F8F8F8; --surface: #FFFFFF; --chip: #F1F2F7;
+    --ink: #191919; --ink-2: #414042; --muted: #6D6E71; --line: #D1D6D9;
+    --blue: #405BFF; --blue-ink: #2A3BA6; --cyan: #3DD6F5;
+    --ctrl-fill: rgba(64, 91, 255, 0.06);
+    --display: "Sora", "Trebuchet MS", sans-serif;
+    --ui: "Inter", -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #191919; --surface: #222227; --chip: #2A2B33;
+      --ink: #F8F8F8; --ink-2: #C9CDDA; --muted: #9AA0B2; --line: #35373F;
+      --blue: #7084FF; --blue-ink: #9AA8FF;
+      --ctrl-fill: rgba(112, 132, 255, 0.09);
+      color-scheme: dark;
+    }
+  }
+  svg text { font-family: var(--ui); font-size: 12px; }
+  .s-title { font-family: var(--display); font-weight: 700; font-size: 22px; fill: var(--ink); letter-spacing: -0.02em; }
+  .s-family { font-size: 16px; font-weight: 600; fill: var(--blue-ink); letter-spacing: -0.01em; }
+  .s-num { font-family: var(--mono); fill: var(--muted); }
+  .s-desc { fill: var(--ink-2); }
+  .s-eyebrow { font-family: var(--mono); letter-spacing: 0.05em; fill: var(--muted); }
+  .s-note { font-family: var(--mono); fill: var(--muted); }
+  .s-meta { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+  .s-task-title { font-weight: 600; fill: var(--ink); }
+  .s-task-desc { fill: var(--ink-2); }
+  .s-loop { fill: var(--ink-2); }
+  .s-box { fill: var(--surface); stroke: var(--line); stroke-width: 1.25; }
+  .s-ctrl { fill: var(--ctrl-fill); stroke: none; }
+  .s-tag-pill { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+  .s-tag-text { font-family: var(--mono); font-size: 10px; fill: var(--muted); }
+  .s-family-aspirational { font-size: 16px; font-weight: 600; fill: var(--blue-ink); letter-spacing: -0.01em; opacity: 0.8; }
+  .s-family-out { font-size: 16px; font-weight: 500; fill: var(--muted); letter-spacing: -0.01em; opacity: 0.65; text-decoration: line-through; }
+  .s-status-aspirational { fill: var(--surface); stroke: var(--blue); stroke-width: 1; stroke-dasharray: 3 2; }
+  .s-status-aspirational-text { font-family: var(--mono); font-size: 9.5px; font-weight: 500; fill: var(--blue-ink); }
+  .s-status-out { fill: var(--chip); stroke: var(--line); stroke-width: 1; }
+  .s-status-out-text { font-family: var(--mono); font-size: 9.5px; fill: var(--muted); }
+  .s-gate-auto { fill: var(--ctrl-fill); stroke: var(--blue); stroke-width: 1.25; }
+  .s-gate-manual { fill: var(--surface); stroke: var(--ink); stroke-width: 1.25; stroke-dasharray: 4 2; }
+  .s-gate-kind { font-family: var(--mono); font-size: 10px; font-weight: 600; fill: var(--blue-ink); letter-spacing: 0.06em; }
+  .s-gate-kind-manual { font-family: var(--mono); font-size: 10px; font-weight: 600; fill: var(--ink); letter-spacing: 0.06em; }
+  .s-gate-label { font-family: var(--ui); font-size: 11px; fill: var(--ink-2); }
+  .s-row-connector { stroke: var(--muted); stroke-width: 1.25; fill: none; stroke-dasharray: 4 4; }
+  .s-rule { stroke: var(--line); stroke-width: 1; }
+  .s-flow { stroke: var(--ink); stroke-width: 1.5; fill: none; }
+  .s-loopline { stroke: var(--blue); stroke-width: 1.75; fill: none; stroke-dasharray: 7 5; }
+  .mark-ld { opacity: 0.92; }
+  .ah-ink { fill: var(--ink); }
+  .ah-blue { fill: var(--blue); }
+`;
+
+function triggerDownload(filename: string, content: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function slugify(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'bento-pipeline'
+  );
+}
+
+export function saveDiagramJson(diagram: Diagram): void {
+  const json = JSON.stringify(diagram, null, 2);
+  triggerDownload(`${slugify(diagram.title)}.bento.json`, json, 'application/json');
+}
+
+export function parseDiagramJson(text: string): Diagram {
+  const parsed = JSON.parse(text) as Diagram;
+  if (!parsed || !Array.isArray(parsed.stages)) {
+    throw new Error('Invalid .bento.json file: missing stages array.');
+  }
+  return {
+    schemaVersion: 1,
+    id: parsed.id || 'imported',
+    eyebrow: parsed.eyebrow ?? 'LaunchDarkly',
+    title: parsed.title ?? 'Imported Pipeline',
+    lede: parsed.lede ?? '',
+    feedbackLoopCaption: parsed.feedbackLoopCaption ?? '',
+    feedbackLoops: Array.isArray(parsed.feedbackLoops) ? parsed.feedbackLoops : [],
+    tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+    stages: parsed.stages,
+    options: {
+      showPeople: parsed.options?.showPeople ?? false,
+      showCitations: parsed.options?.showCitations ?? true,
+      showFeedbackLoop: parsed.options?.showFeedbackLoop ?? true,
+      stagesPerRow: parsed.options?.stagesPerRow ?? null,
+      enabledPillars: {
+        'feature-management': parsed.options?.enabledPillars?.['feature-management'] ?? true,
+        'agent-management': parsed.options?.enabledPillars?.['agent-management'] ?? true,
+        'release-autopilot': parsed.options?.enabledPillars?.['release-autopilot'] ?? true,
+      },
+    },
+  };
+}
+
+export function exportDiagramSvg(diagram: Diagram, svgEl: SVGSVGElement | null): void {
+  if (!svgEl) return;
+  const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  styleEl.textContent = EMBEDDED_SVG_STYLES;
+  clone.insertBefore(styleEl, clone.firstChild);
+  const serializer = new XMLSerializer();
+  const svgString = serializer.serializeToString(clone);
+  triggerDownload(`${slugify(diagram.title)}.svg`, svgString, 'image/svg+xml;charset=utf-8');
+}
+
+export function exportDiagramHtml(diagram: Diagram, svgEl: SVGSVGElement | null): void {
+  if (!svgEl) return;
+  const serializer = new XMLSerializer();
+  const svgString = serializer.serializeToString(svgEl);
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${diagram.title}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+${EMBEDDED_SVG_STYLES}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--ui); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 56px 16px 80px; display: flex; flex-direction: column; gap: 36px; }
+header { max-width: 1240px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(32px, 5vw, 52px); letter-spacing: -0.03em; line-height: 1.02; margin: 0 0 20px; }
+.lede { font-size: 19px; color: var(--ink-2); margin: 0; max-width: 78ch; }
+.scroller { overflow-x: auto; }
+.scroller svg { display: block; min-width: 960px; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">${diagram.eyebrow}</p>
+    <h1>${diagram.title}</h1>
+    <p class="lede">${diagram.lede}</p>
+  </header>
+  <div class="scroller">${svgString}</div>
+</div>
+</body>
+</html>`;
+  triggerDownload(`${slugify(diagram.title)}.html`, html, 'text/html;charset=utf-8');
+}
