@@ -1,0 +1,12 @@
+Apache ZooKeeper
+https://github.com/apache/zookeeper
+License: Apache-2.0
+https://www.apache.org/licenses/LICENSE-2.0
+Commit: 2b86687b0b11b8e38e6dbbd3a031b894d4ff5d84 (master)
+Retrieved: 2026-12-09
+File is unmodified.
+
+jenkins/Jenkinsfile
+  Jenkinsfile
+  https://github.com/apache/zookeeper/blob/2b86687b0b11b8e38e6dbbd3a031b894d4ff5d84/Jenkinsfile
+  Declarative pipeline with a matrix. The importer draws the matrix once.

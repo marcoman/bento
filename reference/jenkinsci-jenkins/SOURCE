@@ -1,0 +1,11 @@
+Jenkins
+https://github.com/jenkinsci/jenkins
+License: MIT (see LICENSE in this folder)
+Commit: b01487e5ac6a657f5fa1943d9337970a8bc3f836 (master)
+Retrieved: 2026-12-09
+File is unmodified.
+
+jenkins/Jenkinsfile
+  Jenkinsfile
+  https://github.com/jenkinsci/jenkins/blob/b01487e5ac6a657f5fa1943d9337970a8bc3f836/Jenkinsfile
+  Scripted pipeline. The importer refuses it. There is no declarative pipeline block to draw.

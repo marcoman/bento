@@ -1,0 +1,11 @@
+Apache Arrow
+https://github.com/apache/arrow
+License: Apache-2.0
+https://www.apache.org/licenses/LICENSE-2.0
+Commit: 64964aef3f227b2603eb156b52bf76af440aa63f (main)
+Retrieved: 2026-12-09
+File is unmodified.
+
+github/archery.yml
+  .github/workflows/archery.yml
+  https://github.com/apache/arrow/blob/64964aef3f227b2603eb156b52bf76af440aa63f/.github/workflows/archery.yml

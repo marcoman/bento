@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { DiagramCanvas } from './components/DiagramCanvas';
+import { ImportDialog } from './components/ImportDialog';
 import { CAPABILITIES, PILLAR_LABELS } from './data/capabilities';
 import {
   PIPELINE_TEMPLATES,
@@ -17,6 +18,7 @@ import {
   Stage,
   Task,
 } from './types';
+import { appendImportedStages, importedToDiagram } from './import/toDiagram';
 import {
   exportDiagramHtml,
   exportDiagramSvg,
@@ -48,6 +50,8 @@ export function App() {
   const [draggedStageId, setDraggedStageId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
+  const [importOpen, setImportOpen] = useState(false);
+  const [templateId, setTemplateId] = useState('cicd-reference');
   const [drawerWidth, setDrawerWidth] = useState(360);
   const [isResizing, setIsResizing] = useState(false);
 
@@ -455,8 +459,10 @@ export function App() {
     e.target.value = '';
   };
 
-  const loadPipelineTemplate = (templateId: string) => {
-    const next = instantiateTemplate(templateId);
+  const loadPipelineTemplate = (nextTemplateId: string) => {
+    if (!nextTemplateId) return;
+    const next = instantiateTemplate(nextTemplateId);
+    setTemplateId(nextTemplateId);
     setDiagram(next);
     setSelectedStageId(next.stages[0]?.id ?? null);
     notify(`Loaded template "${next.title}"`);
@@ -471,15 +477,23 @@ export function App() {
           <select
             className="select-input"
             aria-label="Load pipeline template"
-            defaultValue="cicd-reference"
+            value={templateId}
             onChange={(e) => loadPipelineTemplate(e.target.value)}
           >
+            {templateId === '' && <option value="">Imported pipeline</option>}
             {PIPELINE_TEMPLATES.map((t) => (
               <option key={t.id} value={t.id}>
                 Template: {t.name}
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setImportOpen(true)}
+          >
+            Import
+          </button>
           <button
             type="button"
             className="btn btn-danger-outline"
@@ -607,6 +621,26 @@ export function App() {
       </header>
 
       {statusMsg && <div className="toast">{statusMsg}</div>}
+
+      <ImportDialog
+        open={importOpen}
+        hasStages={diagram.stages.length > 0}
+        onClose={() => setImportOpen(false)}
+        onImported={(pipeline, append, summary) => {
+          const previousCount = diagram.stages.length;
+          const next =
+            append && previousCount > 0
+              ? appendImportedStages(diagram, pipeline)
+              : importedToDiagram(pipeline);
+          setDiagram(next);
+          setTemplateId('');
+          const selectedIndex = append && previousCount > 0 ? previousCount : 0;
+          setSelectedStageId(next.stages[selectedIndex]?.id ?? null);
+          setInspectorTab(next.stages.length === 0 ? 'diagram' : 'stage');
+          setImportOpen(false);
+          notify(summary);
+        }}
+      />
 
       {/* Main Split Workspace */}
       <div

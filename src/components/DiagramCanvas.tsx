@@ -10,6 +10,12 @@ interface DiagramCanvasProps {
 }
 
 const STAGE_WIDTH = 268;
+const STAGE_TITLE_CHARS = 16;
+const STAGE_TITLE_LINES = 3;
+const STAGE_TITLE_STEP = 26;
+const TASK_TITLE_CHARS = 30;
+const TASK_TITLE_LINES = 2;
+const TASK_TITLE_STEP = 16;
 const STAGE_GAP = 44;
 const STAGE_GAP_WITH_GATE = 152;
 const LEFT_MARGIN = 42;
@@ -22,17 +28,44 @@ function wrapText(text: string, maxChars: number): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const lines: string[] = [];
-  let current = words[0];
-  for (let i = 1; i < words.length; i++) {
-    if (current.length + 1 + words[i].length <= maxChars) {
-      current += ' ' + words[i];
-    } else {
-      lines.push(current);
-      current = words[i];
+  let current = '';
+  const push = (word: string): void => {
+    if (word.length > maxChars) {
+      if (current) {
+        lines.push(current);
+        current = '';
+      }
+      for (let i = 0; i < word.length; i += maxChars) {
+        const chunk = word.slice(i, i + maxChars);
+        if (i + maxChars < word.length) lines.push(chunk);
+        else current = chunk;
+      }
+      return;
     }
-  }
-  lines.push(current);
+    if (!current) {
+      current = word;
+      return;
+    }
+    if (current.length + 1 + word.length <= maxChars) {
+      current += ` ${word}`;
+      return;
+    }
+    lines.push(current);
+    current = word;
+  };
+  for (const word of words) push(word);
+  if (current) lines.push(current);
   return lines;
+}
+
+function wrapLines(text: string, maxChars: number, maxLines: number): string[] {
+  const lines = wrapText(text, maxChars);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  const last = kept[maxLines - 1];
+  const room = Math.max(1, maxChars - 1);
+  kept[maxLines - 1] = `${last.slice(0, room).trimEnd()}…`;
+  return kept;
 }
 
 function getPeopleLines(owner: string, beneficiary: string, maxChars: number): string[] {
@@ -77,6 +110,7 @@ interface StageLayout {
   colIdx: number;
   x: number;
   y: number;
+  titleLines: string[];
   descLines: string[];
   peopleLines: string[];
   activeCaps: CapabilityRowLayout[];
@@ -264,13 +298,15 @@ function computeLayouts(diagram: Diagram): {
   stageChunks.forEach((chunk, rowIdx) => {
     const measured = chunk.map((stage, colIdx) => {
       const idx = globalIdx++;
+      const titleLines = wrapLines(stage.title || 'Untitled', STAGE_TITLE_CHARS, STAGE_TITLE_LINES);
       const descLines = wrapText(stage.description, 32);
       const peopleLines = showPeople
         ? getPeopleLines(stage.owner, stage.beneficiary, 34)
         : [];
       const activeCapIds = getStageActiveCapabilities(stage, diagram);
 
-      let topSectionHeight = 56 + descLines.length * 18;
+      let topSectionHeight =
+        56 + Math.max(0, titleLines.length - 1) * STAGE_TITLE_STEP + descLines.length * 18;
       if (peopleLines.length > 0) {
         topSectionHeight += 8 + peopleLines.length * 16;
       }
@@ -279,11 +315,17 @@ function computeLayouts(diagram: Diagram): {
       if (stage.tasks.length > 0) {
         tasksHeight += 24;
         for (const task of stage.tasks) {
+          const tTitle = wrapLines(task.title || 'Task', TASK_TITLE_CHARS, TASK_TITLE_LINES);
           const tDesc = task.description ? wrapText(task.description, 30) : [];
           const tPeople = showPeople
             ? getPeopleLines(task.owner, task.beneficiary, 30)
             : [];
-          tasksHeight += 22 + tDesc.length * 15 + tPeople.length * 15 + 8;
+          tasksHeight +=
+            22 +
+            Math.max(0, tTitle.length - 1) * TASK_TITLE_STEP +
+            tDesc.length * 15 +
+            tPeople.length * 15 +
+            8;
         }
       }
 
@@ -329,6 +371,7 @@ function computeLayouts(diagram: Diagram): {
         globalIdx: idx,
         rowIdx,
         colIdx,
+        titleLines,
         descLines,
         peopleLines,
         activeCaps,
@@ -518,6 +561,7 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                       globalIdx,
                       x,
                       y,
+                      titleLines,
                       descLines,
                       peopleLines,
                       activeCaps,
@@ -531,7 +575,7 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                     const ctrlY = y + maxTopAndTasks;
                     const ctrlHeight = cardHeight - maxTopAndTasks;
 
-                    let cursorY = y + 36;
+                    let cursorY = y + 36 + Math.max(0, titleLines.length - 1) * STAGE_TITLE_STEP;
                     const descStartY = cursorY + 24;
                     cursorY = descStartY + descLines.length * 18;
 
@@ -579,9 +623,16 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                           <text className="s-num" x={x + 14} y={y + 36}>
                             {stageNum}
                           </text>
-                          <text className="s-title" x={x + 38} y={y + 36}>
-                            {stage.title || 'Untitled'}
-                          </text>
+                          {titleLines.map((line, lineIdx) => (
+                            <text
+                              key={lineIdx}
+                              className="s-title"
+                              x={x + 38}
+                              y={y + 36 + lineIdx * STAGE_TITLE_STEP}
+                            >
+                              {line}
+                            </text>
+                          ))}
 
                           {descLines.map((line, lIdx) => (
                             <text
@@ -619,6 +670,11 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                               {(() => {
                                 let ty = tasksStartY + 26;
                                 return stage.tasks.map((task) => {
+                                  const tTitleLines = wrapLines(
+                                    task.title || 'Task',
+                                    TASK_TITLE_CHARS,
+                                    TASK_TITLE_LINES
+                                  );
                                   const tDescLines = task.description
                                     ? wrapText(task.description, 30)
                                     : [];
@@ -626,8 +682,10 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                     ? getPeopleLines(task.owner, task.beneficiary, 30)
                                     : [];
                                   const blockStartY = ty;
+                                  const titleBlock =
+                                    16 + Math.max(0, tTitleLines.length - 1) * TASK_TITLE_STEP;
                                   ty +=
-                                    16 +
+                                    titleBlock +
                                     tDescLines.length * 15 +
                                     tPeopleLines.length * 15 +
                                     10;
@@ -640,19 +698,27 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                         r="2.5"
                                         className="ah-blue"
                                       />
-                                      <text
-                                        className="s-task-title"
-                                        x={x + 27}
-                                        y={blockStartY}
-                                      >
-                                        {task.title}
-                                      </text>
+                                      {tTitleLines.map((line, lineIdx) => (
+                                        <text
+                                          key={lineIdx}
+                                          className="s-task-title"
+                                          x={x + 27}
+                                          y={blockStartY + lineIdx * TASK_TITLE_STEP}
+                                        >
+                                          {line}
+                                        </text>
+                                      ))}
                                       {tDescLines.map((dl, dIdx) => (
                                         <text
                                           key={dIdx}
                                           className="s-task-desc"
                                           x={x + 27}
-                                          y={blockStartY + 15 + dIdx * 15}
+                                          y={
+                                            blockStartY +
+                                            titleBlock -
+                                            1 +
+                                            dIdx * 15
+                                          }
                                         >
                                           {dl}
                                         </text>
@@ -664,7 +730,8 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                           x={x + 27}
                                           y={
                                             blockStartY +
-                                            15 +
+                                            titleBlock -
+                                            1 +
                                             tDescLines.length * 15 +
                                             pIdx * 15
                                           }

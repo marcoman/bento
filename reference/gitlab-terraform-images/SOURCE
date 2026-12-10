@@ -1,0 +1,10 @@
+GitLab Terraform images
+https://gitlab.com/gitlab-org/terraform-images
+License: MIT (see LICENSE in this folder)
+Commit: 88f4ad0c22470d65bf56aadb10fce1ec7e383d33 (HEAD)
+Retrieved: 2026-12-09
+File is unmodified.
+
+gitlab/.gitlab-ci.yml
+  .gitlab-ci.yml
+  https://gitlab.com/gitlab-org/terraform-images/-/blob/88f4ad0c22470d65bf56aadb10fce1ec7e383d33/.gitlab-ci.yml

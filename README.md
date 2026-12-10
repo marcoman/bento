@@ -21,11 +21,11 @@ An opinionated interactive diagram assembler for mapping software delivery workf
 
 `reference/feature-management/` contains the target visual style (`index.html` and its icon PNGs: `bot.png`, `chart.png`, `flag.png`, `flask.png`, `osmo.png`, `people.png`). Future reference families (e.g., `reference/agent-management/`) will live alongside it as siblings. See `DESIGN.md` for the design tokens, layout principles, and initial data model.
 
+`reference/<project>/{github,gitlab,jenkins}/` holds unmodified pipeline files from Apache, Jenkins, and GitLab projects, pinned in each project's `SOURCE` file. `npm test` parses them. Two of them are expected refusals: the Jenkins core Jenkinsfile is scripted, and GitLab Runner's CI file is includes with no local jobs.
+
 ## Roadmap / TODOs
 
-- TODO: Add something to absorb a GitHub Actions pipeline
-- TODO: Add a Jenkinsfile import
-- TODO: Add a GitLab import
+- Import a GitHub Actions workflow, a GitLab CI file, or a declarative Jenkinsfile by uploading the file or choosing a local checkout. Capabilities are left blank.
 - TODO: Export to a shared drive (Google Drive, OneDrive, etc.)
 - TODO: Add support to identify context, and render a context view
 - TODO: Evaluate Fork stage type (2+ parallel branches) if needed beyond parallel stage tasks

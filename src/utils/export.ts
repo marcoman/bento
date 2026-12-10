@@ -1,8 +1,5 @@
 import { Diagram } from '../types';
 
-// TODO: Add something to absorb a GitHub Actions pipeline (.github/workflows/*.yml)
-// TODO: Add a Jenkinsfile import
-// TODO: Add a GitLab CI import (.gitlab-ci.yml)
 // TODO: Export to a shared drive (Google Drive, OneDrive, etc.)
 // TODO: Add support to identify context, and render a context view
 // TODO: Evaluate Fork stage type (2+ parallel branches) if customers need branching beyond parallel stage tasks

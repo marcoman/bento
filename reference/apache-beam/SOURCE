@@ -1,0 +1,11 @@
+Apache Beam
+https://github.com/apache/beam
+License: Apache-2.0
+https://www.apache.org/licenses/LICENSE-2.0
+Commit: 6283da8f75e9f7706487e1387f227b99c276952a (master)
+Retrieved: 2026-12-09
+File is unmodified.
+
+github/beam_PreCommit_Python.yml
+  .github/workflows/beam_PreCommit_Python.yml
+  https://github.com/apache/beam/blob/6283da8f75e9f7706487e1387f227b99c276952a/.github/workflows/beam_PreCommit_Python.yml

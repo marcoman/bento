@@ -1,0 +1,12 @@
+Apache Maven
+https://github.com/apache/maven
+License: Apache-2.0
+https://www.apache.org/licenses/LICENSE-2.0
+Commit: c59a6864d84057f9a579290465d620954d3ebaa6 (master)
+Retrieved: 2026-12-09
+File is unmodified.
+
+jenkins/Jenkinsfile
+  Jenkinsfile
+  https://github.com/apache/maven/blob/c59a6864d84057f9a579290465d620954d3ebaa6/Jenkinsfile
+  Declarative pipeline.

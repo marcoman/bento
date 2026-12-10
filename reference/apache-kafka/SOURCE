@@ -1,0 +1,16 @@
+Apache Kafka
+https://github.com/apache/kafka
+License: Apache-2.0
+https://www.apache.org/licenses/LICENSE-2.0
+Commit: d663dcf385ce02dd3b36ad05103cb32092fdd086 (trunk)
+Retrieved: 2026-12-09
+Files are unmodified.
+
+github/ci.yml
+  .github/workflows/ci.yml
+  https://github.com/apache/kafka/blob/d663dcf385ce02dd3b36ad05103cb32092fdd086/.github/workflows/ci.yml
+  Calls the local reusable workflow in build.yml. The importer names that call and does not inline it.
+
+github/build.yml
+  .github/workflows/build.yml
+  https://github.com/apache/kafka/blob/d663dcf385ce02dd3b36ad05103cb32092fdd086/.github/workflows/build.yml

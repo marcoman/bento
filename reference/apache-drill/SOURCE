@@ -1,0 +1,11 @@
+Apache Drill
+https://github.com/apache/drill
+License: Apache-2.0
+https://www.apache.org/licenses/LICENSE-2.0
+Commit: 1730bd4abdc5a5ca2daaba62a5fd78dcf25f6ffc (master)
+Retrieved: 2026-12-09
+File is unmodified.
+
+github/ci.yml
+  .github/workflows/ci.yml
+  https://github.com/apache/drill/blob/1730bd4abdc5a5ca2daaba62a5fd78dcf25f6ffc/.github/workflows/ci.yml

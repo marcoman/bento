@@ -1,0 +1,11 @@
+Apache Commons Lang
+https://github.com/apache/commons-lang
+License: Apache-2.0
+https://www.apache.org/licenses/LICENSE-2.0
+Commit: 30975d5750c33b38b6bf19d7c2d129360416fff5 (master)
+Retrieved: 2026-12-09
+File is unmodified.
+
+github/maven.yml
+  .github/workflows/maven.yml
+  https://github.com/apache/commons-lang/blob/30975d5750c33b38b6bf19d7c2d129360416fff5/.github/workflows/maven.yml

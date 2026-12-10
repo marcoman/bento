@@ -1,0 +1,11 @@
+GitLab Runner
+https://gitlab.com/gitlab-org/gitlab-runner
+License: MIT (see LICENSE in this folder)
+Commit: 0dca12dec4647d3b9a5746cc49d3004c747005dc (HEAD)
+Retrieved: 2026-12-09
+File is unmodified.
+
+gitlab/.gitlab-ci.yml
+  .gitlab-ci.yml
+  https://gitlab.com/gitlab-org/gitlab-runner/-/blob/0dca12dec4647d3b9a5746cc49d3004c747005dc/.gitlab-ci.yml
+  Stages plus includes, and no jobs in this file. The importer lists the includes and stops. It does not fetch them.

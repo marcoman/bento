@@ -1,0 +1,11 @@
+Apache Yetus
+https://github.com/apache/yetus
+License: Apache-2.0
+https://www.apache.org/licenses/LICENSE-2.0
+Commit: 98a3ef43ef4c908d5b3623af767cce3ce473bb48 (main)
+Retrieved: 2026-12-09
+File is unmodified.
+
+gitlab/.gitlab-ci.yml
+  .gitlab-ci.yml
+  https://github.com/apache/yetus/blob/98a3ef43ef4c908d5b3623af767cce3ce473bb48/.gitlab-ci.yml
