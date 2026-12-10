@@ -1,4 +1,5 @@
 import { parse } from 'yaml';
+import { matchToolIds } from '../data/tools';
 import { ImportError, ImportedPipeline, ImportedStage, ImportedTask } from './types';
 import {
   buildLede,
@@ -165,8 +166,12 @@ function jobAsTask(
     conditionPhrase(job.if),
     runsOnLabel(job['runs-on']),
   ]);
+  const toolIds = matchToolIds(
+    [uses],
+    steps.flatMap((step) => stepToolIds(step))
+  );
 
-  return { title: name, description };
+  return toolIds.length > 0 ? { title: name, description, toolIds } : { title: name, description };
 }
 
 function singleJobDescription(job: Record<string, unknown>, fullName: string): string {
@@ -182,13 +187,24 @@ function stepToTask(step: Record<string, unknown>): ImportedTask {
   const uses = typeof step.uses === 'string' ? step.uses.trim() : '';
   const run = typeof step.run === 'string' ? step.run.trim() : '';
 
+  const toolIds = stepToolIds(step);
+  const withTools = (task: ImportedTask): ImportedTask =>
+    toolIds.length > 0 ? { ...task, toolIds } : task;
+
   if (run) {
-    return { title: named || programName(run) || 'shell', description: SHELL_NOTE };
+    return withTools({ title: named || programName(run) || 'shell', description: SHELL_NOTE });
   }
-  if (named && uses) return { title: named, description: uses };
-  if (uses) return { title: actionLabel(uses), description: uses };
-  if (named) return { title: named, description: '' };
-  return { title: 'Step', description: '' };
+  if (named && uses) return withTools({ title: named, description: uses });
+  if (uses) return withTools({ title: actionLabel(uses), description: uses });
+  if (named) return withTools({ title: named, description: '' });
+  return withTools({ title: 'Step', description: '' });
+}
+
+function stepToolIds(step: Record<string, unknown>): string[] {
+  const named = typeof step.name === 'string' ? step.name : '';
+  const uses = typeof step.uses === 'string' ? step.uses : '';
+  const run = typeof step.run === 'string' ? step.run : '';
+  return matchToolIds([named, uses, run], run ? ['shell'] : []);
 }
 
 function stepLabel(step: Record<string, unknown>): string {

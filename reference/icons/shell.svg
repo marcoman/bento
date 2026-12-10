@@ -1,0 +1,6 @@
+<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+  <title>Shell</title>
+  <rect x="3" y="3.5" width="18" height="17" rx="2.5" fill="none" stroke="#24292F" stroke-width="1.7"/>
+  <path d="M7 9.2 10.2 11.4 7 13.6" fill="none" stroke="#24292F" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M11.6 15.4h5.2" fill="none" stroke="#24292F" stroke-width="1.7" stroke-linecap="round"/>
+</svg>

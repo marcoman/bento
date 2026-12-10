@@ -8,6 +8,7 @@ import {
   TASK_TEMPLATES,
   makeId,
 } from './data/library';
+import { orderToolIds, TOOLS, toolIconPath } from './data/tools';
 import {
   CapabilityId,
   CapabilityPillar,
@@ -54,9 +55,11 @@ export function App() {
   const [templateId, setTemplateId] = useState('cicd-reference');
   const [drawerWidth, setDrawerWidth] = useState(360);
   const [isResizing, setIsResizing] = useState(false);
+  const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   const startResizingDrawer = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -102,14 +105,26 @@ export function App() {
     setDiagram((prev) => ({
       ...prev,
       eyebrow: 'LaunchDarkly',
+      logoFile: undefined,
       title: 'Untitled Pipeline',
       lede: 'Describe the delivery flow and what this diagram captures.',
       stages: [],
       feedbackLoops: [],
     }));
+    setLogoDataUrl(null);
     setSelectedStageId(null);
     setInspectorTab('diagram');
     notify('Canvas cleared');
+  };
+
+  const toggleStageTool = (stageId: string, toolId: string) => {
+    updateStage(stageId, (stage) => {
+      const current = stage.toolIds ?? [];
+      const next = current.includes(toolId)
+        ? current.filter((id) => id !== toolId)
+        : [...current, toolId];
+      return { ...stage, toolIds: orderToolIds(next) };
+    });
   };
 
   const updateStage = (stageId: string, updater: (stage: Stage) => Stage) => {
@@ -447,6 +462,9 @@ export function App() {
     reader.onload = () => {
       try {
         const loaded = parseDiagramJson(String(reader.result));
+        setLogoDataUrl((current) =>
+          loaded.logoFile && loaded.logoFile === diagram.logoFile ? current : null
+        );
         setDiagram(loaded);
         setSelectedStageId(loaded.stages[0]?.id ?? null);
         if (loaded.stages.length === 0) setInspectorTab('diagram');
@@ -463,6 +481,7 @@ export function App() {
     if (!nextTemplateId) return;
     const next = instantiateTemplate(nextTemplateId);
     setTemplateId(nextTemplateId);
+    setLogoDataUrl(null);
     setDiagram(next);
     setSelectedStageId(next.stages[0]?.id ?? null);
     notify(`Loaded template "${next.title}"`);
@@ -603,7 +622,7 @@ export function App() {
             type="button"
             className="btn btn-primary"
             onClick={() => {
-              exportDiagramHtml(diagram, svgRef.current);
+              exportDiagramHtml(diagram, svgRef.current, logoDataUrl);
               notify('Exported HTML');
             }}
           >
@@ -628,10 +647,11 @@ export function App() {
         onClose={() => setImportOpen(false)}
         onImported={(pipeline, append, summary) => {
           const previousCount = diagram.stages.length;
-          const next =
+          const built =
             append && previousCount > 0
               ? appendImportedStages(diagram, pipeline)
               : importedToDiagram(pipeline);
+          const next = diagram.logoFile ? { ...built, logoFile: diagram.logoFile } : built;
           setDiagram(next);
           setTemplateId('');
           const selectedIndex = append && previousCount > 0 ? previousCount : 0;
@@ -734,6 +754,7 @@ export function App() {
               setDrawerOpen(true);
             }}
             svgRef={svgRef}
+            logoUrl={logoDataUrl}
           />
         </main>
 
@@ -781,15 +802,73 @@ export function App() {
                 <h2>Diagram Header</h2>
                 <label className="field">
                   <span>Eyebrow</span>
-                  <input
-                    type="text"
-                    className="text-input"
-                    value={diagram.eyebrow}
-                    onChange={(e) =>
-                      setDiagram((prev) => ({ ...prev, eyebrow: e.target.value }))
-                    }
-                  />
+                  <div className="logo-field">
+                    {diagram.logoFile && logoDataUrl ? (
+                      <img className="eyebrow-logo" src={logoDataUrl} alt="" />
+                    ) : null}
+                    <input
+                      type="text"
+                      className="text-input"
+                      value={diagram.eyebrow}
+                      onChange={(e) =>
+                        setDiagram((prev) => ({ ...prev, eyebrow: e.target.value }))
+                      }
+                    />
+                  </div>
                 </label>
+                <div className="logo-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => logoInputRef.current?.click()}
+                  >
+                    {diagram.logoFile ? 'Replace logo' : 'Upload logo'}
+                  </button>
+                  {diagram.logoFile && (
+                    <button
+                      type="button"
+                      className="btn-danger-link"
+                      onClick={() => {
+                        setLogoDataUrl(null);
+                        setDiagram((prev) => ({ ...prev, logoFile: undefined }));
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      if (!file.type.startsWith('image/')) {
+                        notify('The logo needs to be an image.');
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        const result = typeof reader.result === 'string' ? reader.result : '';
+                        if (!result.startsWith('data:image/')) {
+                          notify('The logo needs to be an image.');
+                          return;
+                        }
+                        setLogoDataUrl(result);
+                        setDiagram((prev) => ({ ...prev, logoFile: file.name }));
+                        notify(`Logo set to ${file.name}`);
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </div>
+                <p className="field-hint">
+                  {diagram.logoFile && !logoDataUrl
+                    ? `${diagram.logoFile} is named on this diagram. Choose that file to show it.`
+                    : 'The logo sits beside the eyebrow. The diagram file stores the name, not the image.'}
+                </p>
                 <label className="field">
                   <span>Title</span>
                   <input
@@ -1340,6 +1419,33 @@ export function App() {
                             </>
                           )}
                         </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <hr className="rule" />
+
+                <div className="field">
+                  <span>Tools</span>
+                  <p className="field-hint">
+                    Shown as a row at the bottom of the stage. Import fills this in.
+                  </p>
+                  <div className="tool-picker">
+                    {TOOLS.map((tool) => {
+                      const on = (selectedStage.toolIds ?? []).includes(tool.id);
+                      return (
+                        <button
+                          key={tool.id}
+                          type="button"
+                          className={`tool-pick ${on ? 'is-on' : ''}`}
+                          title={tool.name}
+                          aria-label={tool.name}
+                          aria-pressed={on}
+                          onClick={() => toggleStageTool(selectedStage.id, tool.id)}
+                        >
+                          <img src={toolIconPath(tool)} alt="" />
+                        </button>
                       );
                     })}
                   </div>

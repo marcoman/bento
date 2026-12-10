@@ -1,3 +1,4 @@
+import { orderToolIds } from '../data/tools';
 import { Diagram } from '../types';
 
 // TODO: Export to a shared drive (Google Drive, OneDrive, etc.)
@@ -51,6 +52,7 @@ const EMBEDDED_SVG_STYLES = `
   .s-gate-label { font-family: var(--ui); font-size: 11px; fill: var(--ink-2); }
   .s-row-connector { stroke: var(--muted); stroke-width: 1.25; fill: none; stroke-dasharray: 4 4; }
   .s-rule { stroke: var(--line); stroke-width: 1; }
+  .s-tool-plate { fill: #ffffff; stroke: #E2E4EA; stroke-width: 1; }
   .s-flow { stroke: var(--ink); stroke-width: 1.5; fill: none; }
   .s-loopline { stroke: var(--blue); stroke-width: 1.75; fill: none; stroke-dasharray: 7 5; }
   .mark-ld { opacity: 0.92; }
@@ -98,7 +100,14 @@ export function parseDiagramJson(text: string): Diagram {
     feedbackLoopCaption: parsed.feedbackLoopCaption ?? '',
     feedbackLoops: Array.isArray(parsed.feedbackLoops) ? parsed.feedbackLoops : [],
     tags: Array.isArray(parsed.tags) ? parsed.tags : [],
-    stages: parsed.stages,
+    logoFile:
+      typeof parsed.logoFile === 'string' && parsed.logoFile.trim()
+        ? parsed.logoFile.trim()
+        : undefined,
+    stages: parsed.stages.map((stage) => ({
+      ...stage,
+      toolIds: orderToolIds(Array.isArray(stage.toolIds) ? stage.toolIds : []),
+    })),
     options: {
       showPeople: parsed.options?.showPeople ?? false,
       showCitations: parsed.options?.showCitations ?? true,
@@ -124,7 +133,21 @@ export function exportDiagramSvg(diagram: Diagram, svgEl: SVGSVGElement | null):
   triggerDownload(`${slugify(diagram.title)}.svg`, svgString, 'image/svg+xml;charset=utf-8');
 }
 
-export function exportDiagramHtml(diagram: Diagram, svgEl: SVGSVGElement | null): void {
+function eyebrowLine(diagram: Diagram, logoDataUrl?: string | null): string {
+  const logo =
+    logoDataUrl && logoDataUrl.startsWith('data:image/')
+      ? `<img class="eyebrow-logo" alt="" src="${logoDataUrl}" />`
+      : '';
+  const eyebrow = diagram.eyebrow ? `<p class="eyebrow">${diagram.eyebrow}</p>` : '';
+  if (!logo && !eyebrow) return '';
+  return `<div class="eyebrow-line">${logo}${eyebrow}</div>`;
+}
+
+export function exportDiagramHtml(
+  diagram: Diagram,
+  svgEl: SVGSVGElement | null,
+  logoDataUrl?: string | null
+): void {
   if (!svgEl) return;
   const serializer = new XMLSerializer();
   const svgString = serializer.serializeToString(svgEl);
@@ -141,7 +164,9 @@ ${EMBEDDED_SVG_STYLES}
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--ui); font-size: 15px; line-height: 1.55; }
 .wrap { max-width: 1480px; margin: 0 auto; padding: 56px 16px 80px; display: flex; flex-direction: column; gap: 36px; }
 header { max-width: 1240px; }
-.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
+.eyebrow-line { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.eyebrow-logo { width: 28px; height: 28px; object-fit: contain; display: block; }
 h1 { font-family: var(--display); font-weight: 700; font-size: clamp(32px, 5vw, 52px); letter-spacing: -0.03em; line-height: 1.02; margin: 0 0 20px; }
 .lede { font-size: 19px; color: var(--ink-2); margin: 0; max-width: 78ch; }
 .scroller { overflow-x: auto; }
@@ -151,7 +176,7 @@ h1 { font-family: var(--display); font-weight: 700; font-size: clamp(32px, 5vw, 
 <body>
 <div class="wrap">
   <header>
-    <p class="eyebrow">${diagram.eyebrow}</p>
+    ${eyebrowLine(diagram, logoDataUrl)}
     <h1>${diagram.title}</h1>
     <p class="lede">${diagram.lede}</p>
   </header>

@@ -1,4 +1,5 @@
 import { makeId } from '../data/library';
+import { stageToolIds } from '../data/tools';
 import { Diagram, Stage, StageGate } from '../types';
 import { ImportedPipeline } from './types';
 import { clip, oneLine } from './text';
@@ -86,6 +87,15 @@ function buildStages(
       beneficiary: '',
       capabilities: [],
     })),
+    toolIds: stageToolIds(
+      [
+        source.title,
+        source.description,
+        ...source.tasks.flatMap((task) => [task.title, task.description]),
+      ],
+      source.tasks.flatMap((task) => task.toolIds ?? []),
+      pipeline.format
+    ),
     gateAfter: null,
   }));
 

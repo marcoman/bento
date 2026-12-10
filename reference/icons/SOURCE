@@ -1,0 +1,26 @@
+Tool marks for the stage icon row.
+Retrieved: 2026-12-09
+
+Brand SVGs are from Simple Icons (CC0-1.0).
+https://github.com/simple-icons/simple-icons
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Colored copies came from https://cdn.simpleicons.org when the slug resolved.
+Amazon Web Services, Microsoft Azure, and Azure DevOps came from the
+simple-icons npm package and were given their brand fill:
+  amazonaws.svg        #232F3E
+  microsoftazure.svg   #0078D4
+  azuredevops.svg      #0078D7
+
+These files are the recognizable mark, renamed for the catalog:
+  java.svg         OpenJDK cup, shown as Java
+  node.svg         Node.js
+  argocd.svg       Argo, shown as Argo CD
+  sonarqube.svg    Sonar, shown as SonarQube
+  google-cloud.svg Google Cloud
+  aws.svg          Amazon Web Services
+  azure.svg        Microsoft Azure
+  maven.svg        Apache Maven
+
+shell.svg and harness.svg are original monograms drawn for this repo.
+They are not the Bash logo or the Harness company artwork.

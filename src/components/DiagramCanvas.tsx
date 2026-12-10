@@ -1,5 +1,6 @@
 import React from 'react';
 import { CAPABILITIES, CAPABILITY_MAP, isCapabilityEnabled } from '../data/capabilities';
+import { orderToolIds, TOOL_BY_ID, toolIconPath } from '../data/tools';
 import { CapabilityId, CapabilityStatus, Diagram, Stage } from '../types';
 
 interface DiagramCanvasProps {
@@ -7,6 +8,8 @@ interface DiagramCanvasProps {
   selectedStageId: string | null;
   onSelectStage: (stageId: string) => void;
   svgRef?: React.RefObject<SVGSVGElement>;
+  /** Session copy of the company logo. The diagram only stores the file name. */
+  logoUrl?: string | null;
 }
 
 const STAGE_WIDTH = 268;
@@ -23,6 +26,9 @@ const RIGHT_MARGIN = 42;
 const LEGEND_Y = 34;
 const STAGES_TOP = 64;
 const ROW_GAP = 64;
+const TOOLS_PER_ROW = 7;
+const TOOL_ROW_H = 32;
+const TOOL_PLATE = 26;
 
 function wrapText(text: string, maxChars: number): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
@@ -117,7 +123,10 @@ interface StageLayout {
   topSectionHeight: number;
   tasksHeight: number;
   capsHeight: number;
+  toolRows: string[][];
+  toolsHeight: number;
   cardHeight: number;
+  maxToolsHeight: number;
   maxTopAndTasks: number;
   gapAfter: number;
   isLastInRow: boolean;
@@ -356,6 +365,8 @@ function computeLayouts(diagram: Diagram): {
         activeCaps.length > 0
           ? 44 + activeCaps.reduce((sum, c) => sum + c.rowHeight, 0)
           : 44;
+      const toolRows = packToolRows(stage.toolIds);
+      const toolsHeight = toolRows.length === 0 ? 0 : 12 + toolRows.length * TOOL_ROW_H;
 
       const isLastInRow = colIdx === chunk.length - 1;
       const isLastOverall = idx === diagram.stages.length - 1;
@@ -378,6 +389,8 @@ function computeLayouts(diagram: Diagram): {
         topSectionHeight,
         tasksHeight,
         capsHeight,
+        toolRows,
+        toolsHeight,
         gapAfter,
         isLastInRow,
         isLastOverall,
@@ -389,7 +402,8 @@ function computeLayouts(diagram: Diagram): {
       ...measured.map((m) => m.topSectionHeight + m.tasksHeight)
     );
     const maxCapsHeight = Math.max(120, ...measured.map((m) => m.capsHeight));
-    const cardHeight = maxTopAndTasks + maxCapsHeight;
+    const maxToolsHeight = Math.max(0, ...measured.map((m) => m.toolsHeight));
+    const cardHeight = maxTopAndTasks + maxCapsHeight + maxToolsHeight;
 
     let cursorX = LEFT_MARGIN;
     const stageLayouts: StageLayout[] = measured.map((m) => {
@@ -399,6 +413,7 @@ function computeLayouts(diagram: Diagram): {
         y: rowY,
         cardHeight,
         maxTopAndTasks,
+        maxToolsHeight,
       };
       cursorX += STAGE_WIDTH + m.gapAfter;
       stageById.set(m.stage.id, layout);
@@ -440,11 +455,21 @@ function computeLayouts(diagram: Diagram): {
   };
 }
 
+function packToolRows(ids: readonly string[] | undefined): string[][] {
+  const known = orderToolIds(ids ?? []);
+  const rows: string[][] = [];
+  for (let i = 0; i < known.length; i += TOOLS_PER_ROW) {
+    rows.push(known.slice(i, i + TOOLS_PER_ROW));
+  }
+  return rows;
+}
+
 export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
   diagram,
   selectedStageId,
   onSelectStage,
   svgRef,
+  logoUrl,
 }) => {
   const { rows, placedLoops, canvasWidth, canvasHeight, bottomOfStagesY } =
     computeLayouts(diagram);
@@ -466,7 +491,14 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
   return (
     <div className="diagram-canvas-wrap">
       <div className="diagram-header">
-        {diagram.eyebrow && <p className="eyebrow">{diagram.eyebrow}</p>}
+        {(diagram.eyebrow || (diagram.logoFile && logoUrl)) && (
+          <div className="eyebrow-line">
+            {diagram.logoFile && logoUrl ? (
+              <img className="eyebrow-logo" src={logoUrl} alt="" />
+            ) : null}
+            {diagram.eyebrow ? <p className="eyebrow">{diagram.eyebrow}</p> : null}
+          </div>
+        )}
         <h1 className="diagram-title">{diagram.title || 'Untitled Pipeline'}</h1>
         {diagram.lede && <p className="lede">{diagram.lede}</p>}
       </div>
@@ -567,13 +599,15 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                       activeCaps,
                       cardHeight,
                       maxTopAndTasks,
+                      maxToolsHeight,
+                      toolRows,
                       gapAfter,
                       isLastInRow,
                     } = layout;
                     const isSelected = stage.id === selectedStageId;
                     const stageNum = String(globalIdx + 1).padStart(2, '0') + ':';
                     const ctrlY = y + maxTopAndTasks;
-                    const ctrlHeight = cardHeight - maxTopAndTasks;
+                    const ctrlHeight = cardHeight - maxTopAndTasks - maxToolsHeight;
 
                     let cursorY = y + 36 + Math.max(0, titleLines.length - 1) * STAGE_TITLE_STEP;
                     const descStartY = cursorY + 24;
@@ -852,6 +886,48 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                 }
                               );
                             })()
+                          )}
+
+                          {toolRows.length > 0 && (
+                            <g>
+                              <line
+                                className="s-rule"
+                                x1={x + 14}
+                                y1={y + cardHeight - maxToolsHeight}
+                                x2={x + STAGE_WIDTH - 14}
+                                y2={y + cardHeight - maxToolsHeight}
+                              />
+                              {toolRows.map((rowIds, rowIndex) =>
+                                rowIds.map((toolId, col) => {
+                                  const tool = TOOL_BY_ID.get(toolId);
+                                  if (!tool) return null;
+                                  const ix = x + 14 + col * (TOOL_PLATE + 6);
+                                  const iy =
+                                    y + cardHeight - maxToolsHeight + 8 + rowIndex * TOOL_ROW_H;
+                                  return (
+                                    <g key={toolId}>
+                                      <title>{tool.name}</title>
+                                      <rect
+                                        className="s-tool-plate"
+                                        x={ix}
+                                        y={iy}
+                                        width={TOOL_PLATE}
+                                        height={TOOL_PLATE}
+                                        rx="5"
+                                      />
+                                      <image
+                                        href={toolIconPath(tool)}
+                                        x={ix + 5}
+                                        y={iy + 5}
+                                        width="16"
+                                        height="16"
+                                        preserveAspectRatio="xMidYMid meet"
+                                      />
+                                    </g>
+                                  );
+                                })
+                              )}
+                            </g>
                           )}
                         </g>
 

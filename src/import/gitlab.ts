@@ -1,4 +1,5 @@
 import { parse } from 'yaml';
+import { matchToolIds } from '../data/tools';
 import { ImportError, ImportedPipeline, ImportedStage, ImportedTask } from './types';
 import {
   buildLede,
@@ -164,9 +165,14 @@ function jobToTask(
   if (job.rules !== undefined) bits.push('Has rules');
   if (job.parallel !== undefined) bits.push('Parallel, drawn once');
 
+  const script = scriptText(job.script);
+  const image = typeof job.image === 'string' ? job.image : '';
+  const toolIds = matchToolIds([name, script, image], script ? ['shell'] : []);
+
   return {
     title: name,
     description: joinParts(bits),
+    ...(toolIds.length > 0 ? { toolIds } : {}),
   };
 }
 

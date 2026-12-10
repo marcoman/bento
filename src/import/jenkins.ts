@@ -1,3 +1,4 @@
+import { matchToolIds } from '../data/tools';
 import { ImportError, ImportedPipeline, ImportedStage, ImportedTask } from './types';
 import { buildLede, clip, dedupeNotes, fileStem, joinParts, programName, SHELL_NOTE } from './text';
 
@@ -162,9 +163,14 @@ function stageFromCall(
       const branchSteps = findStepNodes(branch).flatMap((node) =>
         collectSteps(node.children, 'steps')
       );
+      const toolIds = matchToolIds(
+        [],
+        branchSteps.flatMap((task) => task.toolIds ?? [])
+      );
       tasks.push({
         title: branchName,
         description: summarizeBranch(branchSteps),
+        ...(toolIds.length > 0 ? { toolIds } : {}),
       });
     }
   }
@@ -246,6 +252,7 @@ function stepToTask(node: GCall): ImportedTask {
     return {
       title: programName(command) || node.name,
       description: SHELL_NOTE,
+      toolIds: matchToolIds([command], ['shell']),
     };
   }
   if (node.name === 'echo') {
@@ -257,7 +264,11 @@ function stepToTask(node: GCall): ImportedTask {
   }
   if (node.name === 'checkout') {
     const what = node.positional[0] || node.named.scm || '';
-    return { title: 'Checkout', description: what && what !== 'scm' ? clip(what, 160) : '' };
+    return {
+      title: 'Checkout',
+      description: what && what !== 'scm' ? clip(what, 160) : '',
+      toolIds: matchToolIds([what], ['git']),
+    };
   }
   const detail =
     node.positional.filter(Boolean).join(', ') ||

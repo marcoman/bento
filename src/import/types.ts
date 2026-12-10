@@ -3,6 +3,8 @@ export type PipelineFormat = 'github' | 'gitlab' | 'jenkins';
 export interface ImportedTask {
   title: string;
   description: string;
+  /** Tools spotted in the command before the description was shortened. */
+  toolIds?: string[];
 }
 
 export interface ImportedGate {

@@ -61,6 +61,8 @@ export interface Stage {
   capabilities: CapabilityId[];
   capabilityStatus?: Partial<Record<CapabilityId, CapabilityStatus>>;
   capabilityCitations?: Partial<Record<CapabilityId, string[]>>;
+  /** Tool marks drawn in a row at the bottom of the stage. Catalog ids. */
+  toolIds?: string[];
   gateAfter?: StageGate | null;
 }
 
@@ -76,6 +78,11 @@ export interface Diagram {
   schemaVersion: 1;
   id: string;
   eyebrow: string;
+  /**
+   * File name of the company mark shown beside the eyebrow.
+   * The bytes stay in that file. They are not stored here.
+   */
+  logoFile?: string;
   title: string;
   lede: string;
   feedbackLoopCaption: string;
