@@ -13,6 +13,44 @@ An opinionated interactive diagram assembler for mapping software delivery workf
 - **Reorder:** Adjust stage and task order directly on the canvas.
 - **Export:** Produce a diagram matching the reference visual system (SVG / HTML / PNG).
 
+## Getting Started
+
+### Prerequisites
+
+- **Node.js 20+** and **npm** (`node -v` to check)
+- *(Optional)* **[Ollama](https://ollama.com/)** if you want to use the **Chat** tab with a local LLM
+
+### Install & Run
+
+```bash
+git clone <repo-url>
+cd bento
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite (typically `http://localhost:5173`).
+
+> **Note:** After a `git pull`, run `npm install` again if dependencies changed.
+
+### Using the Chat Tab (Optional, Local LLM via Ollama)
+
+1. Start Ollama locally:
+   ```bash
+   ollama serve
+   ```
+2. Pull a chat-capable model (for example `qwen2.5:7b` or `llama3.1:8b`):
+   ```bash
+   ollama pull qwen2.5:7b
+   ```
+3. Open the **Chat** tab in the right-hand inspector panel, pick your model, and describe your pipeline or follow-up edits. Every change auto-applies with a 1-click **Undo change** button.
+
+### Other Commands
+
+- `npm run build` — Type-check and build the production bundle into `dist/`
+- `npm run preview` — Preview the production build locally
+- `npm test` — Run the Vitest test suite (pipeline importers & fixtures)
+
 ## Stack
 
 - **Node + TypeScript** (single language across the app, interactive canvas, drag-to-reorder, and SVG export in the browser).

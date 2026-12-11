@@ -39,12 +39,18 @@ const EMBEDDED_SVG_STYLES = `
   .s-ctrl { fill: var(--ctrl-fill); stroke: none; }
   .s-tag-pill { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
   .s-tag-text { font-family: var(--mono); font-size: 10px; fill: var(--muted); }
-  .s-family-aspirational { font-size: 16px; font-weight: 600; fill: var(--blue-ink); letter-spacing: -0.01em; opacity: 0.8; }
-  .s-family-out { font-size: 16px; font-weight: 500; fill: var(--muted); letter-spacing: -0.01em; opacity: 0.65; text-decoration: line-through; }
-  .s-status-aspirational { fill: var(--surface); stroke: var(--blue); stroke-width: 1; stroke-dasharray: 3 2; }
-  .s-status-aspirational-text { font-family: var(--mono); font-size: 9.5px; font-weight: 500; fill: var(--blue-ink); }
+  .s-family-pov { font-size: 16px; font-weight: 600; fill: #0F7A47; letter-spacing: -0.01em; }
+  .s-family-next { font-size: 16px; font-weight: 600; fill: var(--blue-ink); letter-spacing: -0.01em; opacity: 0.9; }
+  .s-family-future { font-size: 16px; font-weight: 500; fill: var(--muted); letter-spacing: -0.01em; opacity: 0.85; }
+  .s-family-out { font-size: 16px; font-weight: 500; fill: var(--muted); letter-spacing: -0.01em; opacity: 0.55; text-decoration: line-through; }
+  .s-status-pov { fill: rgba(16, 185, 129, 0.14); stroke: #10B981; stroke-width: 1.25; }
+  .s-status-pov-text { font-family: var(--mono); font-size: 9.5px; font-weight: 600; fill: #0F7A47; }
+  .s-status-next { fill: rgba(64, 91, 255, 0.10); stroke: var(--blue); stroke-width: 1; stroke-dasharray: 3 2; }
+  .s-status-next-text { font-family: var(--mono); font-size: 9.5px; font-weight: 600; fill: var(--blue-ink); }
+  .s-status-future { fill: var(--surface); stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 2; }
+  .s-status-future-text { font-family: var(--mono); font-size: 9px; font-weight: 500; fill: var(--muted); }
   .s-status-out { fill: var(--chip); stroke: var(--line); stroke-width: 1; }
-  .s-status-out-text { font-family: var(--mono); font-size: 9.5px; fill: var(--muted); }
+  .s-status-out-text { font-family: var(--mono); font-size: 9px; fill: var(--muted); }
   .s-gate-auto { fill: var(--ctrl-fill); stroke: var(--blue); stroke-width: 1.25; }
   .s-gate-manual { fill: var(--surface); stroke: var(--ink); stroke-width: 1.25; stroke-dasharray: 4 2; }
   .s-gate-kind { font-family: var(--mono); font-size: 10px; font-weight: 600; fill: var(--blue-ink); letter-spacing: 0.06em; }

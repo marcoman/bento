@@ -14,7 +14,7 @@ export type CapabilityId =
 
 export type GateType = 'automated' | 'manual';
 
-export type CapabilityStatus = 'current' | 'aspirational' | 'out-of-scope';
+export type CapabilityStatus = 'current' | 'pov' | 'next' | 'future' | 'out-of-scope';
 
 export interface CapabilityDef {
   id: CapabilityId;

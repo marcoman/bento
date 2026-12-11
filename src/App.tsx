@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { ChatPanel } from './components/ChatPanel';
 import { DiagramCanvas } from './components/DiagramCanvas';
 import { ImportDialog } from './components/ImportDialog';
 import { CAPABILITIES, PILLAR_LABELS } from './data/capabilities';
@@ -36,7 +37,7 @@ function instantiateTemplate(templateId: string): Diagram {
   };
 }
 
-type InspectorTab = 'diagram' | 'stage' | 'library';
+type InspectorTab = 'diagram' | 'stage' | 'library' | 'chat';
 
 export function App() {
   const [diagram, setDiagram] = useState<Diagram>(() =>
@@ -794,6 +795,13 @@ export function App() {
             >
               Library
             </button>
+            <button
+              type="button"
+              className={`tab-btn ${inspectorTab === 'chat' ? 'is-active' : ''}`}
+              onClick={() => setInspectorTab('chat')}
+            >
+              Chat
+            </button>
           </div>
 
           <div className="inspector-body">
@@ -1317,8 +1325,19 @@ export function App() {
                       const checked = selectedStage.capabilities.includes(cap.id);
                       const pillarEnabled =
                         diagram.options.enabledPillars[cap.pillar];
+                      const rawStatus = selectedStage.capabilityStatus?.[cap.id] as
+                        | string
+                        | undefined;
                       const currentStatus: CapabilityStatus =
-                        selectedStage.capabilityStatus?.[cap.id] ?? 'current';
+                        rawStatus === 'pov'
+                          ? 'pov'
+                          : rawStatus === 'aspirational' || rawStatus === 'next'
+                            ? 'next'
+                            : rawStatus === 'future'
+                              ? 'future'
+                              : rawStatus === 'out-of-scope'
+                                ? 'out-of-scope'
+                                : 'current';
                       const attachedTags =
                         selectedStage.capabilityCitations?.[cap.id] ?? [];
                       return (
@@ -1348,7 +1367,9 @@ export function App() {
                                 {(
                                   [
                                     { id: 'current', label: 'Current' },
-                                    { id: 'aspirational', label: 'Aspirational' },
+                                    { id: 'pov', label: 'POV' },
+                                    { id: 'next', label: 'Next' },
+                                    { id: 'future', label: 'Future' },
                                     { id: 'out-of-scope', label: 'Not in scope' },
                                   ] as const
                                 ).map((opt) => (
@@ -1358,11 +1379,15 @@ export function App() {
                                     className={`status-btn ${
                                       currentStatus === opt.id ? 'is-active' : ''
                                     } ${
-                                      opt.id === 'aspirational'
-                                        ? 'is-aspirational'
-                                        : opt.id === 'out-of-scope'
-                                          ? 'is-out'
-                                          : ''
+                                      opt.id === 'pov'
+                                        ? 'is-pov'
+                                        : opt.id === 'next'
+                                          ? 'is-next'
+                                          : opt.id === 'future'
+                                            ? 'is-future'
+                                            : opt.id === 'out-of-scope'
+                                              ? 'is-out'
+                                              : ''
                                     }`}
                                     onClick={() =>
                                       setCapabilityStatus(
@@ -1506,6 +1531,21 @@ export function App() {
                   ))}
                 </div>
               </div>
+            )}
+
+            {inspectorTab === 'chat' && (
+              <ChatPanel
+                diagram={diagram}
+                onApplyDiagram={(next) => {
+                  setDiagram(next);
+                  setSelectedStageId((prev) =>
+                    next.stages.some((s) => s.id === prev)
+                      ? prev
+                      : next.stages[0]?.id ?? null
+                  );
+                }}
+                onNotify={notify}
+              />
             )}
           </div>
         </aside>

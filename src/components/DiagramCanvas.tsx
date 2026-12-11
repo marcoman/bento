@@ -99,7 +99,7 @@ function getStageActiveCapabilities(stage: Stage, diagram: Diagram): CapabilityI
 
 interface PillItem {
   label: string;
-  kind: 'tag' | 'aspirational' | 'out-of-scope';
+  kind: 'tag' | 'pov' | 'next' | 'future' | 'out-of-scope';
 }
 
 interface CapabilityRowLayout {
@@ -339,16 +339,29 @@ function computeLayouts(diagram: Diagram): {
       }
 
       const activeCaps: CapabilityRowLayout[] = activeCapIds.map((capId) => {
+        const rawStatus = stage.capabilityStatus?.[capId] as string | undefined;
         const status: CapabilityStatus =
-          stage.capabilityStatus?.[capId] ?? 'current';
+          rawStatus === 'pov'
+            ? 'pov'
+            : rawStatus === 'aspirational' || rawStatus === 'next'
+              ? 'next'
+              : rawStatus === 'future'
+                ? 'future'
+                : rawStatus === 'out-of-scope'
+                  ? 'out-of-scope'
+                  : 'current';
         const tagIds = showCitations ? stage.capabilityCitations?.[capId] ?? [] : [];
         const tagLabels = tagIds
           .map((tid) => tagMap.get(tid))
           .filter((l): l is string => Boolean(l));
 
         const pills: PillItem[] = [];
-        if (status === 'aspirational') {
-          pills.push({ label: 'ASPIRATIONAL', kind: 'aspirational' });
+        if (status === 'pov') {
+          pills.push({ label: 'POV', kind: 'pov' });
+        } else if (status === 'next') {
+          pills.push({ label: 'NEXT', kind: 'next' });
+        } else if (status === 'future') {
+          pills.push({ label: 'FUTURE', kind: 'future' });
         } else if (status === 'out-of-scope') {
           pills.push({ label: 'NOT IN SCOPE', kind: 'out-of-scope' });
         }
@@ -804,17 +817,23 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                   const capRowY = capCursorY;
                                   capCursorY += rowHeight;
                                   const textClass =
-                                    status === 'aspirational'
-                                      ? 's-family-aspirational'
-                                      : status === 'out-of-scope'
-                                        ? 's-family-out'
-                                        : 's-family';
+                                    status === 'pov'
+                                      ? 's-family-pov'
+                                      : status === 'next'
+                                        ? 's-family-next'
+                                        : status === 'future'
+                                          ? 's-family-future'
+                                          : status === 'out-of-scope'
+                                            ? 's-family-out'
+                                            : 's-family';
                                   const iconOpacity =
                                     status === 'out-of-scope'
                                       ? 0.35
-                                      : status === 'aspirational'
-                                        ? 0.7
-                                        : undefined;
+                                      : status === 'future'
+                                        ? 0.55
+                                        : status === 'next'
+                                          ? 0.82
+                                          : undefined;
                                   return (
                                     <g key={capId}>
                                       <image
@@ -847,17 +866,25 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                               const px = pillX;
                                               pillX += pillW + 6;
                                               const rectClass =
-                                                pill.kind === 'aspirational'
-                                                  ? 's-status-aspirational'
-                                                  : pill.kind === 'out-of-scope'
-                                                    ? 's-status-out'
-                                                    : 's-tag-pill';
+                                                pill.kind === 'pov'
+                                                  ? 's-status-pov'
+                                                  : pill.kind === 'next'
+                                                    ? 's-status-next'
+                                                    : pill.kind === 'future'
+                                                      ? 's-status-future'
+                                                      : pill.kind === 'out-of-scope'
+                                                        ? 's-status-out'
+                                                        : 's-tag-pill';
                                               const lblClass =
-                                                pill.kind === 'aspirational'
-                                                  ? 's-status-aspirational-text'
-                                                  : pill.kind === 'out-of-scope'
-                                                    ? 's-status-out-text'
-                                                    : 's-tag-text';
+                                                pill.kind === 'pov'
+                                                  ? 's-status-pov-text'
+                                                  : pill.kind === 'next'
+                                                    ? 's-status-next-text'
+                                                    : pill.kind === 'future'
+                                                      ? 's-status-future-text'
+                                                      : pill.kind === 'out-of-scope'
+                                                        ? 's-status-out-text'
+                                                        : 's-tag-text';
                                               return (
                                                 <g key={`${pIdx}-${pill.label}`}>
                                                   <rect

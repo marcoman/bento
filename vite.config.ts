@@ -49,6 +49,58 @@ function referenceIcons(): Plugin {
   };
 }
 
+/** Append LLM performance metrics to logs/llm-perf.jsonl during local dev. */
+function llmPerfLogger(): Plugin {
+  const logDir = path.resolve('logs');
+  const perfFile = path.join(logDir, 'llm-perf.jsonl');
+  const transcriptFile = path.join(logDir, 'llm-transcripts.jsonl');
+
+  const routes: Record<string, string> = {
+    '/api/llm-log': perfFile,
+    '/api/llm-transcript': transcriptFile,
+  };
+
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const target = req.url ? routes[req.url] : undefined;
+    if (!target || req.method !== 'POST') {
+      next();
+      return;
+    }
+    let body = '';
+    req.on('data', (chunk) => {
+      body += String(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const record = JSON.parse(body) as Record<string, unknown>;
+        fs.mkdirSync(logDir, { recursive: true });
+        fs.appendFileSync(target, JSON.stringify(record) + '\n', 'utf8');
+        res.statusCode = 204;
+        res.end();
+      } catch (err) {
+        res.statusCode = 400;
+        res.end(err instanceof Error ? err.message : 'Invalid JSON');
+      }
+    });
+  };
+
+  return {
+    name: 'llm-perf-logger',
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), referenceIcons()],
+  plugins: [react(), referenceIcons(), llmPerfLogger()],
+  server: {
+    proxy: {
+      '/api/ollama': {
+        target: 'http://127.0.0.1:11434',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/ollama/, ''),
+      },
+    },
+  },
 });
