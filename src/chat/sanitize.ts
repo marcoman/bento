@@ -5,13 +5,16 @@ import {
   CapabilityId,
   CapabilityStatus,
   Diagram,
+  AccountTeam,
   FeedbackLoop,
   Person,
   Stage,
   StageGate,
   Tag,
   Task,
+  emptyAccountTeam,
 } from '../types';
+import { cleanCapabilityPov } from '../data/capabilityStatus';
 import { applyPatchOps, normalizeStatus } from './patch';
 
 const VALID_STATUSES = new Set<string>([
@@ -83,6 +86,18 @@ function sanitizeNamedList<T extends { id: string; label: string }>(
 
 function sanitizeTags(rawTags: unknown, fallback: Tag[]): Tag[] {
   return sanitizeNamedList(rawTags, fallback, 'tag');
+}
+
+function sanitizeAccountTeam(raw: unknown, fallback: AccountTeam): AccountTeam {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const record = raw as { ae?: unknown; se?: unknown; csm?: unknown };
+  const read = (field: unknown, current: string): string =>
+    typeof field === 'string' ? field.trim() : current;
+  return {
+    ae: read(record.ae, fallback.ae),
+    se: read(record.se, fallback.se),
+    csm: read(record.csm, fallback.csm),
+  };
 }
 
 function sanitizeTask(raw: unknown): Task | null {
@@ -206,6 +221,7 @@ function sanitizeStage(raw: unknown, validTagIds: Set<string>): Stage | null {
     tasks,
     capabilities,
     capabilityStatus: Object.keys(capabilityStatus).length > 0 ? capabilityStatus : undefined,
+    capabilityPov: cleanCapabilityPov(obj.capabilityPov),
     capabilityCitations:
       Object.keys(capabilityCitations).length > 0 ? capabilityCitations : undefined,
     toolIds: toolIds && toolIds.length > 0 ? toolIds : undefined,
@@ -300,6 +316,10 @@ export function parseAndSanitizeChatResponse(
         : currentDiagram.title,
     lede:
       typeof rawDiagram.lede === 'string' ? rawDiagram.lede : currentDiagram.lede,
+    accountTeam: sanitizeAccountTeam(
+      rawDiagram.accountTeam,
+      currentDiagram.accountTeam ?? emptyAccountTeam()
+    ),
     feedbackLoopCaption:
       typeof rawDiagram.feedbackLoopCaption === 'string'
         ? rawDiagram.feedbackLoopCaption

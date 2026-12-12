@@ -16,6 +16,9 @@ export type GateType = 'automated' | 'manual';
 
 export type CapabilityStatus = 'current' | 'pov' | 'next' | 'future' | 'out-of-scope';
 
+/** Extra classifier for a POV. There is no Failed. */
+export type PovProgress = 'not-started' | 'in-progress' | 'completed' | 'stalled';
+
 export interface CapabilityDef {
   id: CapabilityId;
   name: string;
@@ -66,10 +69,37 @@ export interface Stage {
   tasks: Task[];
   capabilities: CapabilityId[];
   capabilityStatus?: Partial<Record<CapabilityId, CapabilityStatus>>;
+  /** Set only while a capability is a POV. Missing means Not Started. */
+  capabilityPov?: Partial<Record<CapabilityId, PovProgress>>;
   capabilityCitations?: Partial<Record<CapabilityId, string[]>>;
   /** Tool marks drawn in a row at the bottom of the stage. Catalog ids. */
   toolIds?: string[];
   gateAfter?: StageGate | null;
+}
+
+/** One primary person for each account role. Empty means the role is not on the slide. */
+export interface AccountTeam {
+  ae: string;
+  se: string;
+  csm: string;
+}
+
+export function emptyAccountTeam(): AccountTeam {
+  return { ae: '', se: '', csm: '' };
+}
+
+const ACCOUNT_ROLE_LABELS = [
+  { id: 'ae', label: 'AE' },
+  { id: 'se', label: 'SE' },
+  { id: 'csm', label: 'CSM' },
+] as const satisfies readonly { id: keyof AccountTeam; label: string }[];
+
+/** Roles that have a name. Blank roles stay off the slide. */
+export function visibleAccountTeam(team: AccountTeam): { label: string; name: string }[] {
+  return ACCOUNT_ROLE_LABELS.flatMap((role) => {
+    const name = team[role.id].trim();
+    return name ? [{ label: role.label, name }] : [];
+  });
 }
 
 export interface DiagramOptions {
@@ -91,6 +121,8 @@ export interface Diagram {
   logoFile?: string;
   title: string;
   lede: string;
+  /** AE, SE, and CSM. Shown at the lower right of the title when Key people is on. */
+  accountTeam: AccountTeam;
   feedbackLoopCaption: string;
   feedbackLoops: FeedbackLoop[];
   tags: Tag[];

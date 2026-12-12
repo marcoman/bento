@@ -1,4 +1,4 @@
-import { Person, PipelineTemplate, StageTemplate, TaskTemplate } from '../types';
+import { AccountTeam, Person, PipelineTemplate, StageTemplate, TaskTemplate, emptyAccountTeam } from '../types';
 
 /** Names offered on a fresh template. The diagram can add and remove its own. */
 export const STARTER_PEOPLE: Person[] = [
@@ -11,6 +11,10 @@ export const STARTER_PEOPLE: Person[] = [
 
 function starterPeople(): Person[] {
   return STARTER_PEOPLE.map((person) => ({ ...person }));
+}
+
+function blankAccountTeam(): AccountTeam {
+  return emptyAccountTeam();
 }
 
 export function makeId(prefix: string): string {
@@ -27,6 +31,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
       eyebrow: 'LaunchDarkly',
       title: 'LaunchDarkly and your CI/CD Pipeline',
       lede: 'Five stages, from a pull request to a retired flag, and the LaunchDarkly capability that owns the control each one hides.',
+      accountTeam: blankAccountTeam(),
       feedbackLoopCaption:
         "Auto-cleanup opens a pull request to remove the retired flag. The pipeline's own feedback loop, and the only arrow that runs backwards.",
       feedbackLoops: [
@@ -176,6 +181,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
       eyebrow: 'LaunchDarkly',
       title: 'Agent Management in your CI/CD Pipeline',
       lede: 'From prompt and tool definitions to guarded production evaluations, without redeploying your application.',
+      accountTeam: blankAccountTeam(),
       feedbackLoopCaption:
         'Online evaluations and trace annotations feed back into the next prompt and model iteration.',
       feedbackLoops: [
@@ -289,6 +295,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
       eyebrow: 'LaunchDarkly',
       title: 'Your Delivery Pipeline',
       lede: 'Add stages, attach tasks, and toggle the LaunchDarkly capabilities that apply to each step.',
+      accountTeam: blankAccountTeam(),
       feedbackLoopCaption:
         'Insights from production feed directly back into the next iteration.',
       feedbackLoops: [],

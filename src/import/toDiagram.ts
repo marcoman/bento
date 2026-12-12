@@ -1,6 +1,6 @@
 import { makeId } from '../data/library';
 import { stageToolIds } from '../data/tools';
-import { Diagram, Stage, StageGate } from '../types';
+import { Diagram, Stage, StageGate, emptyAccountTeam } from '../types';
 import { ImportedPipeline } from './types';
 import { clip, oneLine } from './text';
 
@@ -26,6 +26,7 @@ export function importedToDiagram(pipeline: ImportedPipeline): Diagram {
     eyebrow: sourceLabel,
     title: pipeline.name || 'Imported pipeline',
     lede: pipeline.lede,
+    accountTeam: emptyAccountTeam(),
     feedbackLoopCaption: '',
     feedbackLoops: [],
     tags: [],

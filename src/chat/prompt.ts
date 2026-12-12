@@ -17,6 +17,7 @@ CHOOSE THE RIGHT OUTPUT MODE:
    - { "op": "set_owner", "stages": ["Code", "Build/Test"], "owner": "Engineering", "beneficiary": "Product" }
      (For shared ownership, join cleanly like "Engineering & Platform".)
    - { "op": "set_capability", "stages": ["Code", "Build/Test", "Deploy", "Release"], "capability": "feature-management", "status": "next", "tags": ["Dev & Prod"] }
+   - { "op": "set_capability", "stages": ["Build/Test"], "capability": "experimentation", "status": "pov", "progress": "in-progress" }
    - { "op": "remove_capability", "stages": ["Monitor"], "capability": "experimentation" }
    - { "op": "update_stage", "stage": "Deploy", "description": "...", "toolIds": ["terraform", "helm", "aws"] }
    - { "op": "add_stage", "title": "Security", "description": "...", "afterStage": "Build/Test", "toolIds": [], "capabilities": [] }
@@ -43,7 +44,8 @@ CHOOSE THE RIGHT OUTPUT MODE:
            "beneficiary": "Product",
            "toolIds": ["github", "python", "node"],
            "capabilities": ["feature-management", "release-autopilot"],
-           "capabilityStatus": { "feature-management": "next", "release-autopilot": "next" },
+           "capabilityStatus": { "feature-management": "next", "release-autopilot": "pov" },
+           "capabilityPov": { "release-autopilot": "not-started" },
            "capabilityCitations": { "feature-management": ["tag-1"] },
            "tasks": [{ "id": "task-1", "title": "Open pull request", "description": "Short detail.", "owner": "", "beneficiary": "", "capabilities": [] }]
          }
@@ -63,7 +65,7 @@ LAUNCHDARKLY STAGE-MAPPING PLAYBOOK (apply these automatically when the user doe
 
 MATURITY STATUS ("status" / "capabilityStatus"):
 - "current": already in use today
-- "pov": selected for Proof of Value (e.g. "mark as POV", "promote to POV", "in scope for POV")
+- "pov": selected for Proof of Value (e.g. "mark as POV", "promote to POV", "in scope for POV"). A POV also has "progress": "not-started", "in-progress", "completed", or "stalled". Omit progress and it is Not Started. There is no Failed. The chip reads "POV: Not Started".
 - "next": planned or exploring for the next phase (candidates that may become POV or Future)
 - "future": nice-to-have or interested later, NOT in the next phase or POV
 - "out-of-scope": explicitly ruled out (e.g. "not in production", "not necessary")
@@ -81,6 +83,7 @@ ALLOWED TOOL IDs:
 FIELD RULES:
 - Stages and tasks use "title" (NOT "name"). Tags and people use "label" (NOT "name").
 - "people" is the roster suggested for owner and beneficiary. Keep the current roster unless the user asks to change it. owner and beneficiary stay plain text: a roster name, a joined name like "Engineering & Platform", or a one-off.
+- "accountTeam" is { "ae", "se", "csm" }, one name each for Account Executive, Sales Engineer, and Customer Success Manager. Keep the current names unless the user names those roles.
 - Normalize typos (e.g. "monitr" -> "Monitor", "GHA" -> "GitHub Actions").
 - Put product names, teams, regions, or tools not in toolIds (like "Grafana", "Snyk", "Front242", "BackStreet", "us-east-1") into descriptions and/or tags.`;
 }

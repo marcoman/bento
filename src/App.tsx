@@ -6,6 +6,11 @@ import { PersonField } from './components/PersonField';
 import { ImportDialog } from './components/ImportDialog';
 import { CAPABILITIES, PILLAR_LABELS } from './data/capabilities';
 import {
+  POV_PROGRESS_OPTIONS,
+  povProgressTone,
+  resolvePovProgress,
+} from './data/capabilityStatus';
+import {
   PIPELINE_TEMPLATES,
   STAGE_TEMPLATES,
   TASK_TEMPLATES,
@@ -17,6 +22,8 @@ import {
   CapabilityPillar,
   CapabilityStatus,
   Diagram,
+  PovProgress,
+  emptyAccountTeam,
   FeedbackLoop,
   GateType,
   Stage,
@@ -160,6 +167,7 @@ export function App() {
       logoFile: undefined,
       title: 'Untitled Pipeline',
       lede: 'Describe the delivery flow and what this diagram captures.',
+      accountTeam: { ae: '', se: '', csm: '' },
       stages: [],
       feedbackLoops: [],
     }));
@@ -281,6 +289,24 @@ export function App() {
       capabilityStatus: {
         ...stage.capabilityStatus,
         [capId]: status,
+      },
+      capabilityPov:
+        status === 'pov' && !stage.capabilityPov?.[capId]
+          ? { ...stage.capabilityPov, [capId]: 'not-started' }
+          : stage.capabilityPov,
+    }));
+  };
+
+  const setCapabilityPov = (stageId: string, capId: CapabilityId, progress: PovProgress) => {
+    updateStage(stageId, (stage) => ({
+      ...stage,
+      capabilityStatus: {
+        ...stage.capabilityStatus,
+        [capId]: 'pov',
+      },
+      capabilityPov: {
+        ...stage.capabilityPov,
+        [capId]: progress,
       },
     }));
   };
@@ -647,6 +673,7 @@ export function App() {
           <button
             type="button"
             className={`pill-toggle ${diagram.options.showPeople ? 'is-on' : ''}`}
+            title="Owners, beneficiaries, and the account team"
             onClick={() =>
               setDiagram((prev) => ({
                 ...prev,
@@ -654,7 +681,7 @@ export function App() {
               }))
             }
           >
-            Owner / User
+            Key people
           </button>
           <button
             type="button"
@@ -1005,6 +1032,64 @@ export function App() {
                     value={diagram.lede}
                     onChange={(e) =>
                       setDiagram((prev) => ({ ...prev, lede: e.target.value }))
+                    }
+                  />
+                </label>
+
+                <p className="field-hint">
+                  One name each. They sit at the lower right of the title when Key people is on.
+                </p>
+                <label className="field">
+                  <span>Account Executive</span>
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder="AE"
+                    value={diagram.accountTeam?.ae ?? ''}
+                    onChange={(e) =>
+                      setDiagram((prev) => ({
+                        ...prev,
+                        accountTeam: {
+                          ...(prev.accountTeam ?? emptyAccountTeam()),
+                          ae: e.target.value,
+                        },
+                      }))
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span>Sales Engineer</span>
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder="SE"
+                    value={diagram.accountTeam?.se ?? ''}
+                    onChange={(e) =>
+                      setDiagram((prev) => ({
+                        ...prev,
+                        accountTeam: {
+                          ...(prev.accountTeam ?? emptyAccountTeam()),
+                          se: e.target.value,
+                        },
+                      }))
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span>Customer Success Manager</span>
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder="CSM"
+                    value={diagram.accountTeam?.csm ?? ''}
+                    onChange={(e) =>
+                      setDiagram((prev) => ({
+                        ...prev,
+                        accountTeam: {
+                          ...(prev.accountTeam ?? emptyAccountTeam()),
+                          csm: e.target.value,
+                        },
+                      }))
                     }
                   />
                 </label>
@@ -1571,6 +1656,10 @@ export function App() {
                                 : 'current';
                       const attachedTags =
                         selectedStage.capabilityCitations?.[cap.id] ?? [];
+                      const povProgress = resolvePovProgress(
+                        selectedStage.capabilityPov?.[cap.id]
+                      );
+                      const povTone = povProgressTone(povProgress);
                       return (
                         <div
                           key={cap.id}
@@ -1610,8 +1699,12 @@ export function App() {
                                     className={`status-btn ${
                                       currentStatus === opt.id ? 'is-active' : ''
                                     } ${
-                                      opt.id === 'pov'
-                                        ? 'is-pov'
+                                      opt.id === 'pov' && currentStatus === 'pov'
+                                        ? povTone === 'done'
+                                          ? 'is-done'
+                                          : povTone === 'neutral'
+                                            ? 'is-neutral'
+                                            : 'is-flight'
                                         : opt.id === 'next'
                                           ? 'is-next'
                                           : opt.id === 'future'
@@ -1632,6 +1725,33 @@ export function App() {
                                   </button>
                                 ))}
                               </div>
+                              {currentStatus === 'pov' && (
+                                <div className="cap-status-row">
+                                  {POV_PROGRESS_OPTIONS.map((opt) => {
+                                    const tone = povProgressTone(opt.id);
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        className={`status-btn ${
+                                          povProgress === opt.id ? 'is-active' : ''
+                                        } ${
+                                          tone === 'done'
+                                            ? 'is-done'
+                                            : tone === 'neutral'
+                                              ? 'is-neutral'
+                                              : 'is-flight'
+                                        }`}
+                                        onClick={() =>
+                                          setCapabilityPov(selectedStage.id, cap.id, opt.id)
+                                        }
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
                               <div className="cap-tags-picker">
                                 {diagram.tags.map((tag) => {
                                   const isAttached = attachedTags.includes(tag.id);

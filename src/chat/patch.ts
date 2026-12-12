@@ -1,3 +1,4 @@
+import { normalizePovProgress } from '../data/capabilityStatus';
 import { CAPABILITY_MAP } from '../data/capabilities';
 import { makeId } from '../data/library';
 import { TOOL_BY_ID } from '../data/tools';
@@ -179,6 +180,18 @@ export function applyPatchOps(current: Diagram, rawOps: unknown[]): Diagram {
             ...stage.capabilityStatus,
             [capId]: status,
           };
+        }
+        const progress = normalizePovProgress(opObj.progress);
+        if (progress) {
+          stage.capabilityPov = { ...stage.capabilityPov, [capId]: progress };
+          if (!status) {
+            stage.capabilityStatus = {
+              ...stage.capabilityStatus,
+              [capId]: 'pov',
+            };
+          }
+        } else if (status === 'pov' && !stage.capabilityPov?.[capId]) {
+          stage.capabilityPov = { ...stage.capabilityPov, [capId]: 'not-started' };
         }
         if (tagIds.length > 0) {
           const existing = stage.capabilityCitations?.[capId] ?? [];

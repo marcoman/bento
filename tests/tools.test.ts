@@ -137,6 +137,7 @@ describe('diagram file', () => {
     expect(parsed.logoFile).toBe('acme.svg');
     expect(parsed.stages[0].toolIds).toEqual(['maven', 'java']);
     expect(parsed.people).toEqual([]);
+    expect(parsed.accountTeam).toEqual({ ae: '', se: '', csm: '' });
     expect(JSON.stringify(parsed)).not.toContain('base64');
   });
 
@@ -153,5 +154,15 @@ describe('diagram file', () => {
     );
     expect(parsed.people.map((person) => person.label)).toEqual(['QA', 'SRE']);
     expect(parsed.people[1]?.id).toBe('person-2');
+  });
+
+  it('keeps one name for each account role and drops anything else', () => {
+    const parsed = parseDiagramJson(
+      JSON.stringify({
+        stages: [],
+        accountTeam: { ae: ' Ada Lovelace ', se: '  ', csm: 4 },
+      })
+    );
+    expect(parsed.accountTeam).toEqual({ ae: 'Ada Lovelace', se: '', csm: '' });
   });
 });

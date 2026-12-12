@@ -1,7 +1,8 @@
 import React from 'react';
 import { CAPABILITIES, CAPABILITY_MAP, isCapabilityEnabled } from '../data/capabilities';
+import { povProgressLabel, povProgressTone, resolvePovProgress } from '../data/capabilityStatus';
 import { orderToolIds, TOOL_BY_ID, toolIconPath } from '../data/tools';
-import { CapabilityId, CapabilityStatus, Diagram, Stage } from '../types';
+import { CapabilityId, CapabilityStatus, Diagram, Stage, visibleAccountTeam } from '../types';
 
 interface DiagramCanvasProps {
   diagram: Diagram;
@@ -99,7 +100,33 @@ function getStageActiveCapabilities(stage: Stage, diagram: Diagram): CapabilityI
 
 interface PillItem {
   label: string;
-  kind: 'tag' | 'pov' | 'next' | 'future' | 'out-of-scope';
+  kind:
+    | 'tag'
+    | 'pov-done'
+    | 'pov-neutral'
+    | 'pov-flight'
+    | 'next'
+    | 'future'
+    | 'out-of-scope';
+}
+
+function pillPaint(kind: PillItem['kind']): { rect: string; text: string } {
+  switch (kind) {
+    case 'pov-done':
+      return { rect: 's-status-pov', text: 's-status-pov-text' };
+    case 'pov-neutral':
+      return { rect: 's-status-neutral', text: 's-status-neutral-text' };
+    case 'pov-flight':
+      return { rect: 's-status-flight', text: 's-status-flight-text' };
+    case 'next':
+      return { rect: 's-status-next', text: 's-status-next-text' };
+    case 'future':
+      return { rect: 's-status-future', text: 's-status-future-text' };
+    case 'out-of-scope':
+      return { rect: 's-status-out', text: 's-status-out-text' };
+    default:
+      return { rect: 's-tag-pill', text: 's-tag-text' };
+  }
 }
 
 interface CapabilityRowLayout {
@@ -357,7 +384,12 @@ function computeLayouts(diagram: Diagram): {
 
         const pills: PillItem[] = [];
         if (status === 'pov') {
-          pills.push({ label: 'POV', kind: 'pov' });
+          const progress = resolvePovProgress(stage.capabilityPov?.[capId]);
+          const tone = povProgressTone(progress);
+          pills.push({
+            label: povProgressLabel(progress),
+            kind: tone === 'done' ? 'pov-done' : tone === 'neutral' ? 'pov-neutral' : 'pov-flight',
+          });
         } else if (status === 'next') {
           pills.push({ label: 'NEXT', kind: 'next' });
         } else if (status === 'future') {
@@ -501,19 +533,35 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
     return { cap, x };
   });
 
+  const accountTeam = diagram.options.showPeople
+    ? visibleAccountTeam(diagram.accountTeam ?? { ae: '', se: '', csm: '' })
+    : [];
+
   return (
     <div className="diagram-canvas-wrap">
       <div className="diagram-header">
-        {(diagram.eyebrow || (diagram.logoFile && logoUrl)) && (
-          <div className="eyebrow-line">
-            {diagram.logoFile && logoUrl ? (
-              <img className="eyebrow-logo" src={logoUrl} alt="" />
-            ) : null}
-            {diagram.eyebrow ? <p className="eyebrow">{diagram.eyebrow}</p> : null}
-          </div>
+        <div className="diagram-header-copy">
+          {(diagram.eyebrow || (diagram.logoFile && logoUrl)) && (
+            <div className="eyebrow-line">
+              {diagram.logoFile && logoUrl ? (
+                <img className="eyebrow-logo" src={logoUrl} alt="" />
+              ) : null}
+              {diagram.eyebrow ? <p className="eyebrow">{diagram.eyebrow}</p> : null}
+            </div>
+          )}
+          <h1 className="diagram-title">{diagram.title || 'Untitled Pipeline'}</h1>
+          {diagram.lede && <p className="lede">{diagram.lede}</p>}
+        </div>
+        {accountTeam.length > 0 && (
+          <dl className="account-team">
+            {accountTeam.map((role) => (
+              <div key={role.label}>
+                <dt>{role.label}</dt>
+                <dd>{role.name}</dd>
+              </div>
+            ))}
+          </dl>
         )}
-        <h1 className="diagram-title">{diagram.title || 'Untitled Pipeline'}</h1>
-        {diagram.lede && <p className="lede">{diagram.lede}</p>}
       </div>
 
       {diagram.stages.length === 0 ? (
@@ -816,24 +864,32 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                   const cap = CAPABILITY_MAP[capId];
                                   const capRowY = capCursorY;
                                   capCursorY += rowHeight;
-                                  const textClass =
+                                  const povTone =
                                     status === 'pov'
+                                      ? povProgressTone(
+                                          resolvePovProgress(stage.capabilityPov?.[capId])
+                                        )
+                                      : null;
+                                  const textClass =
+                                    povTone === 'done'
                                       ? 's-family-pov'
-                                      : status === 'next'
-                                        ? 's-family-next'
-                                        : status === 'future'
-                                          ? 's-family-future'
-                                          : status === 'out-of-scope'
-                                            ? 's-family-out'
-                                            : 's-family';
+                                      : povTone === 'neutral'
+                                        ? 's-family-neutral'
+                                        : povTone === 'flight'
+                                          ? 's-family-flight'
+                                          : status === 'next'
+                                            ? 's-family-next'
+                                            : status === 'future'
+                                              ? 's-family-future'
+                                              : status === 'out-of-scope'
+                                                ? 's-family-out'
+                                                : 's-family';
                                   const iconOpacity =
                                     status === 'out-of-scope'
-                                      ? 0.35
-                                      : status === 'future'
-                                        ? 0.55
-                                        : status === 'next'
-                                          ? 0.82
-                                          : undefined;
+                                      ? 0.45
+                                      : povTone === 'neutral'
+                                        ? 0.7
+                                        : undefined;
                                   return (
                                     <g key={capId}>
                                       <image
@@ -865,26 +921,9 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                               );
                                               const px = pillX;
                                               pillX += pillW + 6;
-                                              const rectClass =
-                                                pill.kind === 'pov'
-                                                  ? 's-status-pov'
-                                                  : pill.kind === 'next'
-                                                    ? 's-status-next'
-                                                    : pill.kind === 'future'
-                                                      ? 's-status-future'
-                                                      : pill.kind === 'out-of-scope'
-                                                        ? 's-status-out'
-                                                        : 's-tag-pill';
-                                              const lblClass =
-                                                pill.kind === 'pov'
-                                                  ? 's-status-pov-text'
-                                                  : pill.kind === 'next'
-                                                    ? 's-status-next-text'
-                                                    : pill.kind === 'future'
-                                                      ? 's-status-future-text'
-                                                      : pill.kind === 'out-of-scope'
-                                                        ? 's-status-out-text'
-                                                        : 's-tag-text';
+                                              const paint = pillPaint(pill.kind);
+                                              const rectClass = paint.rect;
+                                              const lblClass = paint.text;
                                               return (
                                                 <g key={`${pIdx}-${pill.label}`}>
                                                   <rect

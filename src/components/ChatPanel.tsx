@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { formatElapsed } from '../chat/duration';
 import { ChatMessage, ollamaProvider } from '../chat/provider';
 import { makeId } from '../data/library';
 import { Diagram } from '../types';
@@ -195,14 +196,14 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
               <div className="chat-bubble-text">{msg.content}</div>
               {msg.metrics && (
                 <div className="chat-metrics">
-                  {(msg.metrics.totalMs / 1000).toFixed(1)}s
+                  {formatElapsed(msg.metrics.totalMs)}
                   {msg.metrics.tokensIn !== undefined &&
                     msg.metrics.tokensOut !== undefined &&
                     ` · ${msg.metrics.tokensIn} in / ${msg.metrics.tokensOut} out`}
                   {msg.metrics.tokensPerSec !== undefined &&
                     ` · ${msg.metrics.tokensPerSec} tok/s`}
                   {msg.metrics.loadMs !== undefined && msg.metrics.loadMs > 500
-                    ? ` (load ${(msg.metrics.loadMs / 1000).toFixed(1)}s)`
+                    ? ` (load ${formatElapsed(msg.metrics.loadMs)})`
                     : ''}
                 </div>
               )}
