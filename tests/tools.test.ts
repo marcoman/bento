@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TOOLS, matchToolIds, stageToolIds, toolsForPicker } from '../src/data/tools';
+import { TOOLS, matchToolIds, stageToolIds, toolIconPath, toolsForPicker } from '../src/data/tools';
 import { importPipeline } from '../src/import/importPipeline';
 import { importedToDiagram } from '../src/import/toDiagram';
 import { parseDiagramJson } from '../src/utils/export';
@@ -9,13 +9,22 @@ import { parseDiagramJson } from '../src/utils/export';
 const ICONS = path.resolve('reference/icons');
 
 describe('tool catalog', () => {
-  it('has thirty marks and a file for each', () => {
-    expect(TOOLS).toHaveLength(30);
+  it('has a file for each mark', () => {
+    expect(TOOLS).toHaveLength(56);
     for (const tool of TOOLS) {
+      if (tool.file.endsWith('.png')) {
+        const file = path.resolve('public/icons', tool.file);
+        expect(fs.existsSync(file), tool.file).toBe(true);
+        expect(toolIconPath(tool)).toBe(`/icons/${tool.file}`);
+        continue;
+      }
       const file = path.join(ICONS, tool.file);
       expect(fs.existsSync(file), tool.file).toBe(true);
       expect(fs.readFileSync(file, 'utf8').startsWith('<svg')).toBe(true);
     }
+    expect(toolIconPath(TOOLS.find((tool) => tool.id === 'launchdarkly')!)).toBe(
+      '/icons/osmo.png'
+    );
   });
 });
 
@@ -65,6 +74,28 @@ describe('matchToolIds', () => {
 
   it('does not read javascript as Java', () => {
     expect(matchToolIds(['javascript'])).toEqual([]);
+  });
+
+  it('reads the new languages and leaves bash on Shell', () => {
+    expect(matchToolIds(['swift test'])).toEqual(['swift']);
+    expect(matchToolIds(['kotlinc app.kt'])).toEqual(['kotlin']);
+    expect(matchToolIds(['curl elasticsearch:9200'])).toEqual(['elasticsearch']);
+    expect(matchToolIds(['datadog-ci junit upload'])).toEqual(['datadog']);
+    expect(matchToolIds(['optimizely flag'])).toEqual(['optimizely']);
+    expect(matchToolIds(['bash script'])).toEqual(['shell']);
+    expect(matchToolIds(['elastic beanstalk'])).toEqual([]);
+  });
+
+  it('reads the wider catalog without grabbing nearby words', () => {
+    expect(matchToolIds(['sbt test'])).toEqual(['scala']);
+    expect(matchToolIds(['scalable rollout'])).toEqual([]);
+    expect(matchToolIds(['psql "$DATABASE_URL"'])).toEqual(['postgres']);
+    expect(matchToolIds(['flux bootstrap'])).toEqual(['flux']);
+    expect(matchToolIds(['in flux'])).toEqual([]);
+    expect(matchToolIds(['composer install'])).toEqual(['php']);
+    expect(matchToolIds(['slack notify'])).toEqual(['slack']);
+    expect(matchToolIds(['uses: launchdarkly/find-code-refs@v2'])).toEqual(['launchdarkly']);
+    expect(matchToolIds(['ld config'])).toEqual([]);
   });
 });
 

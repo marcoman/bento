@@ -10,16 +10,21 @@ export interface ToolDef {
 
 /**
  * Catalog order is the left-to-right order on a stage.
- * Pipeline marks first, then the shell, then build tools and languages.
+ * LaunchDarkly leads, then pipeline marks, then the shell, then build tools.
  */
 export const TOOLS: readonly ToolDef[] = [
+  { id: 'launchdarkly', name: 'LaunchDarkly', file: 'osmo.png' },
   { id: 'github', name: 'GitHub', file: 'github.svg' },
   { id: 'gitlab', name: 'GitLab', file: 'gitlab.svg' },
   { id: 'jenkins', name: 'Jenkins', file: 'jenkins.svg' },
   { id: 'azure-devops', name: 'Azure DevOps', file: 'azure-devops.svg' },
   { id: 'circleci', name: 'CircleCI', file: 'circleci.svg' },
   { id: 'harness', name: 'Harness', file: 'harness.svg' },
+  { id: 'buildkite', name: 'Buildkite', file: 'buildkite.svg' },
+  { id: 'teamcity', name: 'TeamCity', file: 'teamcity.svg' },
+  { id: 'tekton', name: 'Tekton', file: 'tekton.svg' },
   { id: 'shell', name: 'Shell', file: 'shell.svg' },
+  { id: 'cli', name: 'CLI', file: 'cli.svg' },
   { id: 'git', name: 'Git', file: 'git.svg' },
   { id: 'maven', name: 'Maven', file: 'maven.svg' },
   { id: 'gradle', name: 'Gradle', file: 'gradle.svg' },
@@ -31,18 +36,39 @@ export const TOOLS: readonly ToolDef[] = [
   { id: 'go', name: 'Go', file: 'go.svg' },
   { id: 'rust', name: 'Rust', file: 'rust.svg' },
   { id: 'ruby', name: 'Ruby', file: 'ruby.svg' },
+  { id: 'swift', name: 'Swift', file: 'swift.svg' },
+  { id: 'kotlin', name: 'Kotlin', file: 'kotlin.svg' },
+  { id: 'scala', name: 'Scala', file: 'scala.svg' },
+  { id: 'php', name: 'PHP', file: 'php.svg' },
   { id: 'docker', name: 'Docker', file: 'docker.svg' },
   { id: 'kubernetes', name: 'Kubernetes', file: 'kubernetes.svg' },
   { id: 'helm', name: 'Helm', file: 'helm.svg' },
   { id: 'terraform', name: 'Terraform', file: 'terraform.svg' },
+  { id: 'pulumi', name: 'Pulumi', file: 'pulumi.svg' },
+  { id: 'packer', name: 'Packer', file: 'packer.svg' },
   { id: 'ansible', name: 'Ansible', file: 'ansible.svg' },
   { id: 'argocd', name: 'Argo CD', file: 'argocd.svg' },
+  { id: 'flux', name: 'Flux', file: 'flux.svg' },
+  { id: 'spinnaker', name: 'Spinnaker', file: 'spinnaker.svg' },
   { id: 'aws', name: 'AWS', file: 'aws.svg' },
   { id: 'google-cloud', name: 'Google Cloud', file: 'google-cloud.svg' },
   { id: 'azure', name: 'Azure', file: 'azure.svg' },
   { id: 'jfrog', name: 'JFrog', file: 'jfrog.svg' },
   { id: 'sonatype', name: 'Sonatype', file: 'sonatype.svg' },
   { id: 'sonarqube', name: 'SonarQube', file: 'sonarqube.svg' },
+  { id: 'snyk', name: 'Snyk', file: 'snyk.svg' },
+  { id: 'trivy', name: 'Trivy', file: 'trivy.svg' },
+  { id: 'vault', name: 'Vault', file: 'vault.svg' },
+  { id: 'elasticsearch', name: 'Elasticsearch', file: 'elasticsearch.svg' },
+  { id: 'datadog', name: 'Datadog', file: 'datadog.svg' },
+  { id: 'grafana', name: 'Grafana', file: 'grafana.svg' },
+  { id: 'prometheus', name: 'Prometheus', file: 'prometheus.svg' },
+  { id: 'sentry', name: 'Sentry', file: 'sentry.svg' },
+  { id: 'pagerduty', name: 'PagerDuty', file: 'pagerduty.svg' },
+  { id: 'kafka', name: 'Kafka', file: 'kafka.svg' },
+  { id: 'postgres', name: 'Postgres', file: 'postgres.svg' },
+  { id: 'optimizely', name: 'Optimizely', file: 'optimizely.svg' },
+  { id: 'slack', name: 'Slack', file: 'slack.svg' },
 ];
 
 export const TOOL_BY_ID: ReadonlyMap<string, ToolDef> = new Map(
@@ -56,12 +82,16 @@ interface ToolSignal {
 }
 
 const SIGNALS: readonly ToolSignal[] = [
+  { id: 'launchdarkly', pattern: /\b(launchdarkly|ld-find-code-refs)\b/i },
   { id: 'github', pattern: /\bgithub\b/i },
   { id: 'gitlab', pattern: /\bgitlab\b/i },
   { id: 'jenkins', pattern: /\bjenkins\b/i },
   { id: 'azure-devops', pattern: /\b(azure[-\s]?devops|azdo)\b/i },
   { id: 'circleci', pattern: /\bcircleci\b/i },
   { id: 'harness', pattern: /\bharness\b/i },
+  { id: 'buildkite', pattern: /\bbuildkite\b/i },
+  { id: 'teamcity', pattern: /\bteamcity\b/i },
+  { id: 'tekton', pattern: /\btekton\b/i },
   { id: 'git', pattern: /\bgit\b|actions\/checkout\b/i },
   { id: 'maven', pattern: /\b(mvn|mvnw|maven)\b/i, also: ['java'] },
   { id: 'gradle', pattern: /\b(gradle|gradlew)\b/i, also: ['java'] },
@@ -73,18 +103,39 @@ const SIGNALS: readonly ToolSignal[] = [
   { id: 'go', pattern: /(^|[^\w])go(?=[\s/@.]|$)|golang\b|actions\/setup-go\b/i },
   { id: 'rust', pattern: /\b(rustc|cargo|rust)\b/i },
   { id: 'ruby', pattern: /\b(ruby|bundle|bundler|rake)\b/i },
+  { id: 'swift', pattern: /\b(swift|swiftc|xcodebuild)\b/i },
+  { id: 'kotlin', pattern: /\b(kotlin|kotlinc)\b|\.kts\b/i },
+  { id: 'scala', pattern: /\b(scala|scalac|sbt)\b/i },
+  { id: 'php', pattern: /\b(php|composer)\b/i },
   { id: 'docker', pattern: /\b(docker|dockerfile|podman)\b/i },
   { id: 'kubernetes', pattern: /\b(kubectl|kubernetes|k8s|kustomize|minikube)\b/i },
   { id: 'helm', pattern: /\bhelm\b/i, also: ['kubernetes'] },
   { id: 'terraform', pattern: /\b(terraform|terragrunt)\b/i },
+  { id: 'pulumi', pattern: /\bpulumi\b/i },
+  { id: 'packer', pattern: /\bpacker\b/i },
   { id: 'ansible', pattern: /\bansible(?:-playbook)?\b/i },
   { id: 'argocd', pattern: /\b(argocd|argo-cd)\b/i },
+  { id: 'flux', pattern: /\b(fluxcd|fluxctl)\b|\bflux\s+(bootstrap|install|reconcile|check)\b/i },
+  { id: 'spinnaker', pattern: /\bspinnaker\b/i },
   { id: 'aws', pattern: /\b(aws|amazonaws|aws-actions)\b/i },
   { id: 'google-cloud', pattern: /\b(gcloud|gsutil|gcp|google-github-actions)\b/i },
   { id: 'azure', pattern: /(^|[^\w])az(?=[\s/@.]|$)|\bazure\b(?!\s*-?\s*devops)/i },
   { id: 'jfrog', pattern: /\b(jfrog|artifactory)\b/i },
   { id: 'sonatype', pattern: /\b(sonatype|nexus)\b/i },
   { id: 'sonarqube', pattern: /\b(sonarqube|sonar-scanner|sonar)\b/i },
+  { id: 'snyk', pattern: /\bsnyk\b/i },
+  { id: 'trivy', pattern: /\btrivy\b/i },
+  { id: 'vault', pattern: /\bvault\b/i },
+  { id: 'elasticsearch', pattern: /\belastic-?search\b/i },
+  { id: 'datadog', pattern: /\b(datadog|dd-agent)\b/i },
+  { id: 'grafana', pattern: /\bgrafana\b/i },
+  { id: 'prometheus', pattern: /\bprometheus\b/i },
+  { id: 'sentry', pattern: /\bsentry\b/i },
+  { id: 'pagerduty', pattern: /\bpagerduty\b/i },
+  { id: 'kafka', pattern: /\bkafka\b/i },
+  { id: 'postgres', pattern: /\b(postgres(?:ql)?|psql)\b/i },
+  { id: 'optimizely', pattern: /\boptimizely\b/i },
+  { id: 'slack', pattern: /\bslack\b/i },
 ];
 
 const SHELL_NOTE = 'Shell script.';
@@ -111,8 +162,13 @@ export function toolsForPicker(query: string): ToolDef[] {
   );
 }
 
-/** Public path for a catalog icon. The file lives in reference/icons. */
+/**
+ * Public path for a catalog icon.
+ * SVG marks live in reference/icons. LaunchDarkly uses the Osmo glyph
+ * already served with the capability icons.
+ */
 export function toolIconPath(tool: ToolDef): string {
+  if (tool.file.endsWith('.png')) return `/icons/${tool.file}`;
   return `/reference/icons/${tool.file}`;
 }
 

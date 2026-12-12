@@ -21,6 +21,13 @@ These files are the recognizable mark, renamed for the catalog:
   aws.svg          Amazon Web Services
   azure.svg        Microsoft Azure
   maven.svg        Apache Maven
+  kafka.svg        Apache Kafka
+  postgres.svg     PostgreSQL
+  flux.svg         Flux (the Flux CD mark)
 
-shell.svg and harness.svg are original monograms drawn for this repo.
-They are not the Bash logo or the Harness company artwork.
+shell.svg, cli.svg, harness.svg, optimizely.svg, and slack.svg are original
+monograms drawn for this repo. They are not the Bash logo or the company
+artwork. Optimizely and Slack are not in Simple Icons.
+LaunchDarkly uses the Osmo glyph at public/icons/osmo.png, the same file
+the Release Autopilot capability uses. It is not drawn here.
+CLI sits beside Shell: Shell is a script step, CLI is a command-line tool.
