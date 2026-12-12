@@ -4,6 +4,8 @@ export interface ToolDef {
   id: string;
   name: string;
   file: string;
+  // TODO: A tool can belong to more than one type (language, cloud, registry, deploy).
+  // Leave the picker alphabetical until those types exist. Do not invent one type per tool.
 }
 
 /**
@@ -86,6 +88,28 @@ const SIGNALS: readonly ToolSignal[] = [
 ];
 
 const SHELL_NOTE = 'Shell script.';
+
+function toolNameKey(name: string): string {
+  return name.replace(/^[^a-z0-9]+/i, '').toLocaleLowerCase();
+}
+
+/**
+ * Tools for the stage picker, A–Z by name.
+ * A query narrows by the display name or the id (`dotnet` finds .NET).
+ * The row on the card keeps catalog order.
+ */
+export function toolsForPicker(query: string): ToolDef[] {
+  const needle = query.trim().toLocaleLowerCase();
+  const sorted = [...TOOLS].sort((a, b) =>
+    toolNameKey(a.name).localeCompare(toolNameKey(b.name), undefined, { sensitivity: 'base' })
+  );
+  if (!needle) return sorted;
+  return sorted.filter(
+    (tool) =>
+      tool.name.toLocaleLowerCase().includes(needle) ||
+      tool.id.toLocaleLowerCase().includes(needle)
+  );
+}
 
 /** Public path for a catalog icon. The file lives in reference/icons. */
 export function toolIconPath(tool: ToolDef): string {

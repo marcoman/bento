@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TOOLS, matchToolIds, stageToolIds } from '../src/data/tools';
+import { TOOLS, matchToolIds, stageToolIds, toolsForPicker } from '../src/data/tools';
 import { importPipeline } from '../src/import/importPipeline';
 import { importedToDiagram } from '../src/import/toDiagram';
 import { parseDiagramJson } from '../src/utils/export';
@@ -16,6 +16,27 @@ describe('tool catalog', () => {
       expect(fs.existsSync(file), tool.file).toBe(true);
       expect(fs.readFileSync(file, 'utf8').startsWith('<svg')).toBe(true);
     }
+  });
+});
+
+describe('toolsForPicker', () => {
+  it('lists tools by name', () => {
+    const names = toolsForPicker('').map((tool) => tool.name);
+    const sorted = [...names].sort((a, b) =>
+      a.replace(/^[^a-z0-9]+/i, '').localeCompare(b.replace(/^[^a-z0-9]+/i, ''), undefined, {
+        sensitivity: 'base',
+      })
+    );
+    expect(names).toEqual(sorted);
+    expect(names.indexOf('Git')).toBeLessThan(names.indexOf('GitHub'));
+    expect(names.indexOf('.NET')).toBeLessThan(names.indexOf('Node.js'));
+  });
+
+  it('narrows by name or id and leaves the card order alone', () => {
+    expect(toolsForPicker('java').map((tool) => tool.id)).toEqual(['java']);
+    expect(toolsForPicker('azure').map((tool) => tool.id)).toEqual(['azure', 'azure-devops']);
+    expect(toolsForPicker('dotnet').map((tool) => tool.id)).toEqual(['dotnet']);
+    expect(toolsForPicker('no-such-tool')).toEqual([]);
   });
 });
 
@@ -115,6 +136,22 @@ describe('diagram file', () => {
     );
     expect(parsed.logoFile).toBe('acme.svg');
     expect(parsed.stages[0].toolIds).toEqual(['maven', 'java']);
+    expect(parsed.people).toEqual([]);
     expect(JSON.stringify(parsed)).not.toContain('base64');
+  });
+
+  it('keeps roster names and drops a blank one', () => {
+    const parsed = parseDiagramJson(
+      JSON.stringify({
+        stages: [],
+        people: [
+          { id: 'person-qa', label: 'QA' },
+          { id: 'person-blank', label: '   ' },
+          { label: 'SRE' },
+        ],
+      })
+    );
+    expect(parsed.people.map((person) => person.label)).toEqual(['QA', 'SRE']);
+    expect(parsed.people[1]?.id).toBe('person-2');
   });
 });

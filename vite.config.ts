@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { parseUiState, serializeUiState } from './src/ui/panels';
 
 /** Serve reference/icons from this repo, in dev and in the built app. */
 function referenceIcons(): Plugin {
@@ -92,8 +93,71 @@ function llmPerfLogger(): Plugin {
   };
 }
 
+/** Read and write .bento/ui.json. The browser cannot touch the repo itself. */
+function uiStateFile(): Plugin {
+  const file = path.resolve('.bento/ui.json');
+
+  const send = (res: Connect.ServerResponse, body: string): void => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(body);
+  };
+
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const url = req.url?.split('?')[0];
+    if (url !== '/api/ui') {
+      next();
+      return;
+    }
+    if (req.method === 'GET') {
+      let text = '{"collapsed":[]}';
+      try {
+        text = fs.readFileSync(file, 'utf8');
+      } catch {
+        // No file yet. Every section stays open.
+      }
+      try {
+        send(res, serializeUiState(parseUiState(JSON.parse(text))));
+      } catch {
+        send(res, serializeUiState(parseUiState(null)));
+      }
+      return;
+    }
+    if (req.method === 'PUT') {
+      let body = '';
+      req.on('data', (chunk: Buffer | string) => {
+        body += String(chunk);
+        if (body.length > 8000) req.destroy();
+      });
+      req.on('end', () => {
+        try {
+          const state = parseUiState(JSON.parse(body));
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          const text = serializeUiState(state);
+          fs.writeFileSync(file, text);
+          send(res, text);
+        } catch {
+          res.statusCode = 400;
+          send(res, serializeUiState(parseUiState(null)));
+        }
+      });
+      return;
+    }
+    next();
+  };
+
+  return {
+    name: 'ui-state-file',
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), referenceIcons(), llmPerfLogger()],
+  plugins: [react(), referenceIcons(), uiStateFile(), llmPerfLogger()],
   server: {
     proxy: {
       '/api/ollama': {

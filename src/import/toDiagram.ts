@@ -29,6 +29,7 @@ export function importedToDiagram(pipeline: ImportedPipeline): Diagram {
     feedbackLoopCaption: '',
     feedbackLoops: [],
     tags: [],
+    people: [],
     stages,
     options: {
       showPeople: false,

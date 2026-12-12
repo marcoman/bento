@@ -1,4 +1,17 @@
-import { PipelineTemplate, StageTemplate, TaskTemplate } from '../types';
+import { Person, PipelineTemplate, StageTemplate, TaskTemplate } from '../types';
+
+/** Names offered on a fresh template. The diagram can add and remove its own. */
+export const STARTER_PEOPLE: Person[] = [
+  { id: 'person-engineer', label: 'Engineer' },
+  { id: 'person-qa', label: 'QA' },
+  { id: 'person-sre', label: 'SRE' },
+  { id: 'person-product', label: 'Product' },
+  { id: 'person-platform', label: 'Platform' },
+];
+
+function starterPeople(): Person[] {
+  return STARTER_PEOPLE.map((person) => ({ ...person }));
+}
 
 export function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
@@ -31,6 +44,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
         { id: 'tag-product', label: 'Product' },
         { id: 'tag-qa', label: 'QA' },
       ],
+      people: starterPeople(),
       options: {
         showPeople: false,
         showCitations: true,
@@ -178,6 +192,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
         { id: 'tag-product', label: 'Product' },
         { id: 'tag-sre', label: 'SRE / AI Ops' },
       ],
+      people: starterPeople(),
       options: {
         showPeople: true,
         showCitations: true,
@@ -281,6 +296,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
         { id: 'tag-eng', label: 'Engineering' },
         { id: 'tag-product', label: 'Product' },
       ],
+      people: starterPeople(),
       options: {
         showPeople: false,
         showCitations: true,

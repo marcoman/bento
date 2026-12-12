@@ -33,6 +33,7 @@ CHOOSE THE RIGHT OUTPUT MODE:
        "title": "Pipeline Title",
        "lede": "Short 1-sentence subtitle.",
        "tags": [{ "id": "tag-1", "label": "BackStreet" }],
+       "people": [{ "id": "person-engineer", "label": "Engineer" }, { "id": "person-qa", "label": "QA" }],
        "stages": [
          {
            "id": "stage-code",
@@ -78,7 +79,8 @@ ALLOWED TOOL IDs:
 [${toolList}]
 
 FIELD RULES:
-- Stages and tasks use "title" (NOT "name"). Tags use "label" (NOT "name").
+- Stages and tasks use "title" (NOT "name"). Tags and people use "label" (NOT "name").
+- "people" is the roster suggested for owner and beneficiary. Keep the current roster unless the user asks to change it. owner and beneficiary stay plain text: a roster name, a joined name like "Engineering & Platform", or a one-off.
 - Normalize typos (e.g. "monitr" -> "Monitor", "GHA" -> "GitHub Actions").
 - Put product names, teams, regions, or tools not in toolIds (like "Grafana", "Snyk", "Front242", "BackStreet", "us-east-1") into descriptions and/or tags.`;
 }

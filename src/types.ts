@@ -29,6 +29,12 @@ export interface Tag {
   label: string;
 }
 
+/** A name offered in Owner and User / Beneficiary. The field stores the text, not this id. */
+export interface Person {
+  id: string;
+  label: string;
+}
+
 export interface StageGate {
   type: GateType;
   label: string;
@@ -88,6 +94,8 @@ export interface Diagram {
   feedbackLoopCaption: string;
   feedbackLoops: FeedbackLoop[];
   tags: Tag[];
+  /** Names suggested for Owner and User / Beneficiary. */
+  people: Person[];
   stages: Stage[];
   options: DiagramOptions;
 }

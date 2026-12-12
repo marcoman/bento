@@ -6,6 +6,7 @@ import {
   CapabilityStatus,
   Diagram,
   FeedbackLoop,
+  Person,
   Stage,
   StageGate,
   Tag,
@@ -52,11 +53,15 @@ function isValidCapability(id: unknown): id is CapabilityId {
   return typeof id === 'string' && id in CAPABILITY_MAP;
 }
 
-function sanitizeTags(rawTags: unknown, fallback: Tag[]): Tag[] {
-  if (!Array.isArray(rawTags)) return fallback;
+function sanitizeNamedList<T extends { id: string; label: string }>(
+  rawItems: unknown,
+  fallback: T[],
+  idPrefix: string
+): T[] {
+  if (!Array.isArray(rawItems)) return fallback;
   const seen = new Set<string>();
-  const result: Tag[] = [];
-  for (const item of rawTags) {
+  const result: T[] = [];
+  for (const item of rawItems) {
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
     const rawLabel =
@@ -68,12 +73,16 @@ function sanitizeTags(rawTags: unknown, fallback: Tag[]): Tag[] {
     const label = rawLabel.trim();
     if (!label) continue;
     const id =
-      typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : makeId('tag');
+      typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : makeId(idPrefix);
     if (seen.has(id)) continue;
     seen.add(id);
-    result.push({ id, label });
+    result.push({ id, label } as T);
   }
   return result;
+}
+
+function sanitizeTags(rawTags: unknown, fallback: Tag[]): Tag[] {
+  return sanitizeNamedList(rawTags, fallback, 'tag');
 }
 
 function sanitizeTask(raw: unknown): Task | null {
@@ -231,6 +240,11 @@ export function parseAndSanitizeChatResponse(
   }
 
   const tags = sanitizeTags(rawDiagram.tags, currentDiagram.tags);
+  const people = sanitizeNamedList<Person>(
+    rawDiagram.people,
+    currentDiagram.people,
+    'person'
+  );
   const validTagIds = new Set(tags.map((t) => t.id));
 
   const stages = rawDiagram.stages
@@ -292,6 +306,7 @@ export function parseAndSanitizeChatResponse(
         : currentDiagram.feedbackLoopCaption,
     feedbackLoops,
     tags,
+    people,
     stages,
     options: currentDiagram.options,
   };

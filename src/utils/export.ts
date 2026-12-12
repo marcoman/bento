@@ -78,6 +78,24 @@ function triggerDownload(filename: string, content: string, mimeType: string): v
   URL.revokeObjectURL(url);
 }
 
+function parsePeople(value: unknown): Diagram['people'] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const people: Diagram['people'] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as { id?: unknown; label?: unknown };
+    const label = typeof obj.label === 'string' ? obj.label.trim() : '';
+    if (!label) continue;
+    const id =
+      typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `person-${people.length + 1}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    people.push({ id, label });
+  }
+  return people;
+}
+
 function slugify(text: string): string {
   return (
     text
@@ -106,6 +124,7 @@ export function parseDiagramJson(text: string): Diagram {
     feedbackLoopCaption: parsed.feedbackLoopCaption ?? '',
     feedbackLoops: Array.isArray(parsed.feedbackLoops) ? parsed.feedbackLoops : [],
     tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+    people: parsePeople(parsed.people),
     logoFile:
       typeof parsed.logoFile === 'string' && parsed.logoFile.trim()
         ? parsed.logoFile.trim()

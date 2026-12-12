@@ -1,6 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChatPanel } from './components/ChatPanel';
 import { DiagramCanvas } from './components/DiagramCanvas';
+import { DrawerSection } from './components/DrawerSection';
+import { PersonField } from './components/PersonField';
 import { ImportDialog } from './components/ImportDialog';
 import { CAPABILITIES, PILLAR_LABELS } from './data/capabilities';
 import {
@@ -9,7 +11,7 @@ import {
   TASK_TEMPLATES,
   makeId,
 } from './data/library';
-import { orderToolIds, TOOLS, toolIconPath } from './data/tools';
+import { orderToolIds, toolIconPath, toolsForPicker } from './data/tools';
 import {
   CapabilityId,
   CapabilityPillar,
@@ -27,6 +29,8 @@ import {
   parseDiagramJson,
   saveDiagramJson,
 } from './utils/export';
+import { resolvePersonEntry } from './ui/people';
+import { collapsedAfterToggle, PanelId, parseUiState, serializeUiState } from './ui/panels';
 
 function instantiateTemplate(templateId: string): Diagram {
   const tpl =
@@ -49,6 +53,7 @@ export function App() {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('diagram');
   const [newStageName, setNewStageName] = useState('');
   const [newTagLabel, setNewTagLabel] = useState('');
+  const [newPersonLabel, setNewPersonLabel] = useState('');
   const [draggedStageId, setDraggedStageId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
@@ -57,6 +62,10 @@ export function App() {
   const [drawerWidth, setDrawerWidth] = useState(360);
   const [isResizing, setIsResizing] = useState(false);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
+  const [toolQuery, setToolQuery] = useState('');
+  const [collapsedPanels, setCollapsedPanels] = useState<ReadonlySet<PanelId>>(new Set());
+  const [panelsReady, setPanelsReady] = useState(false);
+  const uiWrite = useRef(Promise.resolve());
 
   const svgRef = useRef<SVGSVGElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -92,6 +101,48 @@ export function App() {
     selectedStageIndex >= 0 ? selectedStageIndex : selectedStage ? 0 : -1;
   const hasNextStage =
     effectiveStageIdx >= 0 && effectiveStageIdx < diagram.stages.length - 1;
+  const visibleTools = toolsForPicker(toolQuery);
+  const sectionShut = (id: PanelId): boolean => collapsedPanels.has(id);
+
+  useEffect(() => {
+    let cancel = false;
+    const finish = (ids: readonly PanelId[]): void => {
+      if (cancel) return;
+      setCollapsedPanels(new Set(ids));
+      setPanelsReady(true);
+    };
+    const timer = window.setTimeout(() => finish([]), 1500);
+    fetch('/api/ui')
+      .then((res) => res.json())
+      .then((data: unknown) => {
+        window.clearTimeout(timer);
+        finish(parseUiState(data).collapsed);
+      })
+      .catch(() => {
+        window.clearTimeout(timer);
+        finish([]);
+      });
+    return () => {
+      cancel = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const togglePanel = (id: PanelId): void => {
+    setCollapsedPanels((prev) => {
+      const collapsed = collapsedAfterToggle([...prev], id);
+      const next = new Set(collapsed);
+      const body = serializeUiState({ collapsed });
+      uiWrite.current = uiWrite.current.then(() =>
+        fetch('/api/ui', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        }).then(() => undefined)
+      );
+      return next;
+    });
+  };
 
   const notify = (msg: string) => {
     setStatusMsg(msg);
@@ -345,6 +396,47 @@ export function App() {
     }));
   };
 
+  const createPerson = (label: string): string | null => {
+    const trimmed = label.trim();
+    if (!trimmed) return null;
+    const existing = diagram.people.find(
+      (person) => person.label.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) return existing.id;
+    const id = makeId('person');
+    setDiagram((prev) => ({
+      ...prev,
+      people: [...prev.people, { id, label: trimmed }],
+    }));
+    return id;
+  };
+
+  const commitPersonField = (typed: string, apply: (label: string) => void) => {
+    const entry = resolvePersonEntry(typed, diagram.people);
+    if (!entry) return;
+    if (entry.add) {
+      createPerson(entry.label);
+      notify(`Added ${entry.label} to People`);
+    }
+    if (typed !== entry.label) apply(entry.label);
+  };
+
+  const renamePerson = (personId: string, label: string) => {
+    setDiagram((prev) => ({
+      ...prev,
+      people: prev.people.map((person) =>
+        person.id === personId ? { ...person, label } : person
+      ),
+    }));
+  };
+
+  const deletePerson = (personId: string) => {
+    setDiagram((prev) => ({
+      ...prev,
+      people: prev.people.filter((person) => person.id !== personId),
+    }));
+  };
+
   const deleteTag = (tagId: string) => {
     setDiagram((prev) => ({
       ...prev,
@@ -441,6 +533,18 @@ export function App() {
       ...s,
       tasks: s.tasks.filter((t) => t.id !== taskId),
     }));
+  };
+
+  const moveTask = (stageId: string, taskId: string, delta: -1 | 1) => {
+    updateStage(stageId, (s) => {
+      const idx = s.tasks.findIndex((t) => t.id === taskId);
+      const target = idx + delta;
+      if (idx < 0 || target < 0 || target >= s.tasks.length) return s;
+      const next = [...s.tasks];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return { ...s, tasks: next };
+    });
   };
 
   const togglePillar = (pillar: CapabilityPillar) => {
@@ -804,10 +908,15 @@ export function App() {
             </button>
           </div>
 
-          <div className="inspector-body">
+          <div className="inspector-body" hidden={!panelsReady}>
             {inspectorTab === 'diagram' && (
               <div className="inspector-section">
-                <h2>Diagram Header</h2>
+                <DrawerSection
+                  id="diagram-header"
+                  title="Diagram Header"
+                  shut={sectionShut('diagram-header')}
+                  onToggle={togglePanel}
+                >
                 <label className="field">
                   <span>Eyebrow</span>
                   <div className="logo-field">
@@ -920,20 +1029,26 @@ export function App() {
                     <option value="6">6 stages per row</option>
                   </select>
                 </label>
+                </DrawerSection>
 
                 <hr className="rule" />
 
-                <div className="section-header">
-                  <h2>Feedback Loops ({diagram.feedbackLoops.length})</h2>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={diagram.stages.length < 2}
-                    onClick={addFeedbackLoop}
-                  >
-                    + Add Loop
-                  </button>
-                </div>
+                <DrawerSection
+                  id="feedback-loops"
+                  title={`Feedback Loops (${diagram.feedbackLoops.length})`}
+                  shut={sectionShut('feedback-loops')}
+                  onToggle={togglePanel}
+                  actions={
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={diagram.stages.length < 2}
+                      onClick={addFeedbackLoop}
+                    >
+                      + Add Loop
+                    </button>
+                  }
+                >
                 {diagram.feedbackLoops.length === 0 ? (
                   <p className="empty-hint">
                     No feedback loops. Add at least two stages to connect a return arrow.
@@ -1018,10 +1133,16 @@ export function App() {
                     })}
                   </div>
                 )}
+                </DrawerSection>
 
                 <hr className="rule" />
 
-                <h2>Tag Library ({diagram.tags.length})</h2>
+                <DrawerSection
+                  id="tag-library"
+                  title={`Tag Library (${diagram.tags.length})`}
+                  shut={sectionShut('tag-library')}
+                  onToggle={togglePanel}
+                >
                 <p className="empty-hint">
                   Define reusable teams or phrases once, then cite them on capabilities or gates.
                 </p>
@@ -1065,6 +1186,62 @@ export function App() {
                     </div>
                   ))}
                 </div>
+                </DrawerSection>
+
+                <hr className="rule" />
+
+                <DrawerSection
+                  id="people"
+                  title={`People (${diagram.people.length})`}
+                  shut={sectionShut('people')}
+                  onToggle={togglePanel}
+                >
+                  <p className="empty-hint">
+                    Names you can drop into Owner and User / Beneficiary. Press Return in one of those fields to add the name you just typed.
+                  </p>
+                  <form
+                    className="tag-manager-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (createPerson(newPersonLabel)) {
+                        setNewPersonLabel('');
+                      }
+                    }}
+                  >
+                    <input
+                      type="text"
+                      className="text-input"
+                      placeholder="New person (e.g. Engineer, QA, SRE)..."
+                      value={newPersonLabel}
+                      onChange={(e) => setNewPersonLabel(e.target.value)}
+                    />
+                    <button type="submit" className="btn btn-sm">
+                      + Person
+                    </button>
+                  </form>
+                  <div className="cap-grid">
+                    {diagram.people.map((person) => (
+                      <div key={person.id} className="tag-manager-row">
+                        <input
+                          type="text"
+                          className="text-input"
+                          value={person.label}
+                          aria-label={`Person ${person.label}`}
+                          onChange={(e) => renamePerson(person.id, e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="btn-danger-link"
+                          title="Remove person"
+                          aria-label={`Remove ${person.label || 'person'}`}
+                          onClick={() => deletePerson(person.id)}
+                        >
+                          &times;
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </DrawerSection>
               </div>
             )}
 
@@ -1079,16 +1256,21 @@ export function App() {
 
             {inspectorTab === 'stage' && selectedStage && (
               <div className="inspector-section">
-                <div className="section-header">
-                  <h2>Stage Details</h2>
-                  <button
-                    type="button"
-                    className="btn-danger-link"
-                    onClick={() => deleteStage(selectedStage.id)}
-                  >
-                    Delete stage
-                  </button>
-                </div>
+                <DrawerSection
+                  id="stage-details"
+                  title="Stage Details"
+                  shut={sectionShut('stage-details')}
+                  onToggle={togglePanel}
+                  actions={
+                    <button
+                      type="button"
+                      className="btn-danger-link"
+                      onClick={() => deleteStage(selectedStage.id)}
+                    >
+                      Delete stage
+                    </button>
+                  }
+                >
 
                 <label className="field">
                   <span>Title</span>
@@ -1123,31 +1305,39 @@ export function App() {
                 <div className="field-row">
                   <label className="field">
                     <span>Owner</span>
-                    <input
-                      type="text"
-                      className="text-input"
+                    <PersonField
                       placeholder="Who owns this stage?"
                       value={selectedStage.owner}
-                      onChange={(e) =>
+                      people={diagram.people}
+                      onChange={(owner) =>
                         updateStage(selectedStage.id, (s) => ({
                           ...s,
-                          owner: e.target.value,
+                          owner,
                         }))
+                      }
+                      onCommit={(typed) =>
+                        commitPersonField(typed, (owner) =>
+                          updateStage(selectedStage.id, (s) => ({ ...s, owner }))
+                        )
                       }
                     />
                   </label>
                   <label className="field">
                     <span>User / Beneficiary</span>
-                    <input
-                      type="text"
-                      className="text-input"
+                    <PersonField
                       placeholder="Who benefits?"
                       value={selectedStage.beneficiary}
-                      onChange={(e) =>
+                      people={diagram.people}
+                      onChange={(beneficiary) =>
                         updateStage(selectedStage.id, (s) => ({
                           ...s,
-                          beneficiary: e.target.value,
+                          beneficiary,
                         }))
+                      }
+                      onCommit={(typed) =>
+                        commitPersonField(typed, (beneficiary) =>
+                          updateStage(selectedStage.id, (s) => ({ ...s, beneficiary }))
+                        )
                       }
                     />
                   </label>
@@ -1235,18 +1425,25 @@ export function App() {
                   </div>
                 )}
 
+                </DrawerSection>
+
                 <hr className="rule" />
 
-                <div className="section-header">
-                  <h2>Tasks ({selectedStage.tasks.length})</h2>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => addBlankTask(selectedStage.id)}
-                  >
-                    + Add Task
-                  </button>
-                </div>
+                <DrawerSection
+                  id="tasks"
+                  title={`Tasks (${selectedStage.tasks.length})`}
+                  shut={sectionShut('tasks')}
+                  onToggle={togglePanel}
+                  actions={
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => addBlankTask(selectedStage.id)}
+                    >
+                      + Add Task
+                    </button>
+                  }
+                >
 
                 {selectedStage.tasks.length === 0 ? (
                   <p className="empty-hint">
@@ -1254,7 +1451,7 @@ export function App() {
                   </p>
                 ) : (
                   <div className="task-list">
-                    {selectedStage.tasks.map((task) => (
+                    {selectedStage.tasks.map((task, taskIdx) => (
                       <div key={task.id} className="task-card">
                         <div className="task-card-top">
                           <input
@@ -1268,9 +1465,32 @@ export function App() {
                               })
                             }
                           />
+                          <div className="task-move">
+                            <button
+                              type="button"
+                              className="chip-arrow"
+                              disabled={taskIdx === 0}
+                              title="Move task up"
+                              aria-label={`Move ${task.title || 'task'} up`}
+                              onClick={() => moveTask(selectedStage.id, task.id, -1)}
+                            >
+                              &uarr;
+                            </button>
+                            <button
+                              type="button"
+                              className="chip-arrow"
+                              disabled={taskIdx === selectedStage.tasks.length - 1}
+                              title="Move task down"
+                              aria-label={`Move ${task.title || 'task'} down`}
+                              onClick={() => moveTask(selectedStage.id, task.id, 1)}
+                            >
+                              &darr;
+                            </button>
+                          </div>
                           <button
                             type="button"
                             className="btn-danger-link"
+                            aria-label={`Delete ${task.title || 'task'}`}
                             onClick={() => deleteTask(selectedStage.id, task.id)}
                           >
                             &times;
@@ -1288,26 +1508,32 @@ export function App() {
                           }
                         />
                         <div className="field-row">
-                          <input
-                            type="text"
-                            className="text-input"
+                          <PersonField
                             value={task.owner}
                             placeholder="Owner"
-                            onChange={(e) =>
-                              updateTask(selectedStage.id, task.id, {
-                                owner: e.target.value,
-                              })
+                            ariaLabel="Owner"
+                            people={diagram.people}
+                            onChange={(owner) =>
+                              updateTask(selectedStage.id, task.id, { owner })
+                            }
+                            onCommit={(typed) =>
+                              commitPersonField(typed, (owner) =>
+                                updateTask(selectedStage.id, task.id, { owner })
+                              )
                             }
                           />
-                          <input
-                            type="text"
-                            className="text-input"
+                          <PersonField
                             value={task.beneficiary}
                             placeholder="User / Beneficiary"
-                            onChange={(e) =>
-                              updateTask(selectedStage.id, task.id, {
-                                beneficiary: e.target.value,
-                              })
+                            ariaLabel="User / Beneficiary"
+                            people={diagram.people}
+                            onChange={(beneficiary) =>
+                              updateTask(selectedStage.id, task.id, { beneficiary })
+                            }
+                            onCommit={(typed) =>
+                              commitPersonField(typed, (beneficiary) =>
+                                updateTask(selectedStage.id, task.id, { beneficiary })
+                              )
                             }
                           />
                         </div>
@@ -1315,11 +1541,16 @@ export function App() {
                     ))}
                   </div>
                 )}
+                </DrawerSection>
 
                 <hr className="rule" />
 
-                <div className="field">
-                  <span>LaunchDarkly Capabilities &amp; Citations</span>
+                <DrawerSection
+                  id="capabilities"
+                  title="LaunchDarkly Capabilities & Citations"
+                  shut={sectionShut('capabilities')}
+                  onToggle={togglePanel}
+                >
                   <div className="cap-grid">
                     {CAPABILITIES.map((cap) => {
                       const checked = selectedStage.capabilities.includes(cap.id);
@@ -1447,40 +1678,61 @@ export function App() {
                       );
                     })}
                   </div>
-                </div>
+                </DrawerSection>
 
                 <hr className="rule" />
 
-                <div className="field">
-                  <span>Tools</span>
+                <DrawerSection
+                  id="tools"
+                  title="Tools"
+                  shut={sectionShut('tools')}
+                  onToggle={togglePanel}
+                >
                   <p className="field-hint">
                     Shown as a row at the bottom of the stage. Import fills this in.
                   </p>
-                  <div className="tool-picker">
-                    {TOOLS.map((tool) => {
-                      const on = (selectedStage.toolIds ?? []).includes(tool.id);
-                      return (
-                        <button
-                          key={tool.id}
-                          type="button"
-                          className={`tool-pick ${on ? 'is-on' : ''}`}
-                          title={tool.name}
-                          aria-label={tool.name}
-                          aria-pressed={on}
-                          onClick={() => toggleStageTool(selectedStage.id, tool.id)}
-                        >
-                          <img src={toolIconPath(tool)} alt="" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                  <input
+                    type="search"
+                    className="text-input tool-search"
+                    placeholder="Search tools"
+                    aria-label="Search tools"
+                    value={toolQuery}
+                    onChange={(e) => setToolQuery(e.target.value)}
+                  />
+                  {visibleTools.length === 0 ? (
+                    <p className="empty-hint">No tools match.</p>
+                  ) : (
+                    <div className="tool-picker">
+                      {visibleTools.map((tool) => {
+                        const on = (selectedStage.toolIds ?? []).includes(tool.id);
+                        return (
+                          <button
+                            key={tool.id}
+                            type="button"
+                            className={`tool-pick ${on ? 'is-on' : ''}`}
+                            title={tool.name}
+                            aria-label={tool.name}
+                            aria-pressed={on}
+                            onClick={() => toggleStageTool(selectedStage.id, tool.id)}
+                          >
+                            <img src={toolIconPath(tool)} alt="" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </DrawerSection>
               </div>
             )}
 
             {inspectorTab === 'library' && (
               <div className="inspector-section">
-                <h2>Stage Library</h2>
+                <DrawerSection
+                  id="stage-library"
+                  title="Stage Library"
+                  shut={sectionShut('stage-library')}
+                  onToggle={togglePanel}
+                >
                 <p className="empty-hint">Click to append a stage to your pipeline.</p>
                 <div className="library-list">
                   {STAGE_TEMPLATES.map((st) => (
@@ -1500,10 +1752,16 @@ export function App() {
                     </button>
                   ))}
                 </div>
+                </DrawerSection>
 
                 <hr className="rule" />
 
-                <h2>Task Library</h2>
+                <DrawerSection
+                  id="task-library"
+                  title="Task Library"
+                  shut={sectionShut('task-library')}
+                  onToggle={togglePanel}
+                >
                 <p className="empty-hint">
                   {selectedStage
                     ? `Click to attach to "${selectedStage.title}".`
@@ -1530,6 +1788,7 @@ export function App() {
                     </button>
                   ))}
                 </div>
+                </DrawerSection>
               </div>
             )}
 
