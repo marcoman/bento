@@ -142,6 +142,7 @@ function slugify(text: string): string {
   );
 }
 
+// TODO: Remember the file name after the first save, and write the next save to that same file.
 export function saveDiagramJson(diagram: Diagram): void {
   const json = JSON.stringify(diagram, null, 2);
   triggerDownload(`${slugify(diagram.title)}.bento.json`, json, 'application/json');

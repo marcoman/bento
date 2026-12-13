@@ -156,6 +156,8 @@ export function App() {
     window.setTimeout(() => setStatusMsg(null), 2600);
   };
 
+  // TODO: Confirm a clear, a template reload, or a load that would drop unsaved work.
+  // Keep the prompt short. The common path should stay fast.
   const handleClearCanvas = () => {
     const ok = window.confirm(
       'Clear the canvas? This removes all stages and feedback loops so you can start from scratch.'

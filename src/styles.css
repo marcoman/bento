@@ -1186,6 +1186,12 @@ svg text {
   border-radius: 8px;
 }
 
+.chat-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .chat-bubble {
   padding: 10px 12px;
   border-radius: 8px;

@@ -1,0 +1,13 @@
+GitLab Auto DevOps
+https://gitlab.com/gitlab-org/gitlab
+License: MIT Expat for this file (lib/ is outside doc/, ee/, and jh/. See LICENSE.)
+Commit: ef528a7fa9610e6a5aa3b0c48b9a786b246f4633
+Retrieved: 2026-12-12
+File is unmodified.
+PROMPT is the chat sample for this shape.
+
+gitlab/Auto-DevOps.gitlab-ci.yml
+  lib/gitlab/ci/templates/Auto-DevOps.gitlab-ci.yml
+  https://gitlab.com/gitlab-org/gitlab/-/blob/ef528a7fa9610e6a5aa3b0c48b9a786b246f4633/lib/gitlab/ci/templates/Auto-DevOps.gitlab-ci.yml
+  Declared stages, in order: build, test, deploy, review, dast, staging, canary, production, incremental rollout 10%, incremental rollout 25%, incremental rollout 50%, incremental rollout 100%, performance, cleanup.
+  The jobs live in the included templates. The importer names those includes and does not fetch them. The only local job is dast_environment_deploy, so the drawing is one task on test.

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { formatElapsed } from '../chat/duration';
-import { ChatMessage, ollamaProvider } from '../chat/provider';
+import { ChatMessage, listChatModels, ollamaProvider, type ChatModelChoice } from '../chat/provider';
 import { makeId } from '../data/library';
+import { SAMPLE_PROMPTS } from '../data/samplePrompts';
 import { Diagram } from '../types';
 
 interface ChatPanelProps {
@@ -10,15 +11,12 @@ interface ChatPanelProps {
   onNotify: (msg: string) => void;
 }
 
-const SAMPLE_PROMPT =
-  'Build a 5 stage pipeline named code, build/test, deploy, release, monitor. For code, Python and Node with GitHub PRs. Use GitHub Actions in build/test for containerized microservices. Deploy with Helm and Terraform to AWS. Monitor with Grafana. Explore Feature Flags, Observability, and Release Autopilot as aspirational, and Experimentation as not in scope for prod.';
-
 export const ChatPanel: React.FC<ChatPanelProps> = ({
   diagram,
   onApplyDiagram,
   onNotify,
 }) => {
-  const [models, setModels] = useState<string[]>([]);
+  const [models, setModels] = useState<ChatModelChoice[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
@@ -52,19 +50,16 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     setLoadingModels(true);
     setModelError(null);
     try {
-      const list = await ollamaProvider.listModels();
+      const list = await listChatModels();
       setModels(list);
-      if (list.length > 0 && !list.includes(selectedModel)) {
-        setSelectedModel(list[0]);
+      if (list.length > 0 && !list.some((choice) => choice.id === selectedModel)) {
+        setSelectedModel(list[0].id);
       }
       if (list.length === 0) {
-        setModelError('Ollama is running, but no models are pulled yet (e.g. ollama pull llama3.2).');
+        setModelError(
+          'No chat models. Start Ollama, or export AWS_ACCESS_KEY and AWS_SECRET_ACCESS_KEY and restart the dev server.'
+        );
       }
-    } catch {
-      setModels([]);
-      setModelError(
-        'Cannot reach Ollama at localhost:11434. Start it with "ollama serve" and click Refresh.'
-      );
     } finally {
       setLoadingModels(false);
     }
@@ -140,7 +135,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         <div className="chat-model-row">
           <select
             className="select-input"
-            aria-label="Ollama model"
+            aria-label="Chat model"
             value={selectedModel}
             disabled={loadingModels || models.length === 0}
             onChange={(e) => setSelectedModel(e.target.value)}
@@ -148,12 +143,12 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           >
             {models.length === 0 ? (
               <option value="">
-                {loadingModels ? 'Checking Ollama...' : 'No Ollama models'}
+                {loadingModels ? 'Checking models...' : 'No chat models'}
               </option>
             ) : (
-              models.map((m) => (
-                <option key={m} value={m}>
-                  {ollamaProvider.name}: {m}
+              models.map((choice) => (
+                <option key={choice.id} value={choice.id}>
+                  {choice.label}
                 </option>
               ))
             )}
@@ -175,17 +170,25 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         {messages.length === 0 ? (
           <div className="chat-empty">
             <p className="empty-hint">
-              Describe your pipeline in plain English, or ask for edits like{' '}
-              <em>&ldquo;change code to ideation&rdquo;</em>. Changes apply automatically
-              with 1-click Undo.
+              Describe your pipeline in plain English, or start from one of these.
+              Changes apply automatically with 1-click Undo.
             </p>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setInput(SAMPLE_PROMPT)}
-            >
-              Try sample prompt
-            </button>
+            <div className="chat-samples">
+              {SAMPLE_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt.id}
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setInput(prompt.text);
+                    const lines = Math.ceil(prompt.text.length / 46);
+                    setInputHeight(Math.min(168, Math.max(84, lines * 18)));
+                  }}
+                >
+                  {prompt.label}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           messages.map((msg) => (

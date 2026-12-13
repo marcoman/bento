@@ -1,0 +1,15 @@
+DevOps Engineering Style Guide
+https://github.com/tydukes/coding-style-guide
+https://tydukes.github.io/coding-style-guide/05_ci_cd/gitlab_ci_guide/
+License: MIT (see LICENSE in this folder)
+Commit: 96d5344ec97807f515628b2c0bf1555566477c61 (main)
+Retrieved: 2026-12-12
+PROMPT is the chat sample for this shape.
+The pipeline below is the unmodified yaml fence from docs/05_ci_cd/gitlab_ci_guide.md.
+The repo also has examples/gitlab-ci/.gitlab-ci.yml. That file is a smaller validator example and is not this one.
+
+gitlab/.gitlab-ci.yml
+  docs/05_ci_cd/gitlab_ci_guide.md
+  https://github.com/tydukes/coding-style-guide/blob/96d5344ec97807f515628b2c0bf1555566477c61/docs/05_ci_cd/gitlab_ci_guide.md
+  Stages: validate, test, build, security, deploy-staging, smoke-test, deploy-production, monitor.
+  The monitor stage is a manual k6 job and is allowed to fail. Security jobs include GitLab templates. Those templates were not fetched.
