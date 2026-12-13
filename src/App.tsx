@@ -36,6 +36,7 @@ import {
   parseDiagramJson,
   saveDiagramJson,
 } from './utils/export';
+import { inspectorTabAfterStageSelect, type InspectorTab } from './ui/inspector';
 import { resolvePersonEntry } from './ui/people';
 import { collapsedAfterToggle, PanelId, parseUiState, serializeUiState } from './ui/panels';
 
@@ -47,8 +48,6 @@ function instantiateTemplate(templateId: string): Diagram {
     id: makeId('diagram'),
   };
 }
-
-type InspectorTab = 'diagram' | 'stage' | 'library' | 'chat';
 
 export function App() {
   const [diagram, setDiagram] = useState<Diagram>(() =>
@@ -841,7 +840,7 @@ export function App() {
                       className={`stage-chip ${isSelected ? 'is-selected' : ''}`}
                       onClick={() => {
                         setSelectedStageId(stage.id);
-                        setInspectorTab('stage');
+                        setInspectorTab((current) => inspectorTabAfterStageSelect(current));
                       }}
                     >
                       <button
@@ -884,7 +883,7 @@ export function App() {
             selectedStageId={selectedStage?.id ?? null}
             onSelectStage={(id) => {
               setSelectedStageId(id);
-              setInspectorTab('stage');
+              setInspectorTab((current) => inspectorTabAfterStageSelect(current));
               setDrawerOpen(true);
             }}
             svgRef={svgRef}
