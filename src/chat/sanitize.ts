@@ -1,9 +1,11 @@
 import { CAPABILITY_MAP } from '../data/capabilities';
 import { makeId } from '../data/library';
+import { normalizePovSubState } from '../data/povState';
 import { TOOL_BY_ID } from '../data/tools';
 import {
   CapabilityId,
   CapabilityStatus,
+  PovSubState,
   Diagram,
   FeedbackLoop,
   Stage,
@@ -11,7 +13,7 @@ import {
   Tag,
   Task,
 } from '../types';
-import { applyPatchOps, normalizeStatus } from './patch';
+import { applyPatchOps, normalizeContexts, normalizeStatus } from './patch';
 
 const VALID_STATUSES = new Set<string>([
   'current',
@@ -153,6 +155,17 @@ function sanitizeStage(raw: unknown, validTagIds: Set<string>): Stage | null {
     }
   }
 
+  // POV sub-state is only kept for capabilities whose status is 'pov'.
+  const capabilityPovState: Partial<Record<CapabilityId, PovSubState>> = {};
+  if (obj.capabilityPovState && typeof obj.capabilityPovState === 'object' && !Array.isArray(obj.capabilityPovState)) {
+    for (const [k, v] of Object.entries(obj.capabilityPovState as Record<string, unknown>)) {
+      const sub = normalizePovSubState(v);
+      if (isValidCapability(k) && sub && capabilityStatus[k] === 'pov') {
+        capabilityPovState[k] = sub;
+      }
+    }
+  }
+
   const capabilityCitations: Partial<Record<CapabilityId, string[]>> = {};
   if (
     obj.capabilityCitations &&
@@ -197,9 +210,12 @@ function sanitizeStage(raw: unknown, validTagIds: Set<string>): Stage | null {
     tasks,
     capabilities,
     capabilityStatus: Object.keys(capabilityStatus).length > 0 ? capabilityStatus : undefined,
+    capabilityPovState:
+      Object.keys(capabilityPovState).length > 0 ? capabilityPovState : undefined,
     capabilityCitations:
       Object.keys(capabilityCitations).length > 0 ? capabilityCitations : undefined,
     toolIds: toolIds && toolIds.length > 0 ? toolIds : undefined,
+    contexts: normalizeContexts(obj.contexts),
     gateAfter: sanitizeGate(obj.gateAfter, validTagIds),
   };
 }

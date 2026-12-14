@@ -791,6 +791,18 @@ svg text {
   padding-left: 22px;
 }
 
+.cap-substate-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-left: 22px;
+}
+
+.status-btn.is-sub {
+  font-size: 9.5px;
+  border-style: dashed;
+}
+
 .status-btn {
   background: var(--bg);
   color: var(--muted);

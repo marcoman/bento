@@ -18,7 +18,7 @@ CHOOSE THE RIGHT OUTPUT MODE:
      (For shared ownership, join cleanly like "Engineering & Platform".)
    - { "op": "set_capability", "stages": ["Code", "Build/Test", "Deploy", "Release"], "capability": "feature-management", "status": "next", "tags": ["Dev & Prod"] }
    - { "op": "remove_capability", "stages": ["Monitor"], "capability": "experimentation" }
-   - { "op": "update_stage", "stage": "Deploy", "description": "...", "toolIds": ["terraform", "helm", "aws"] }
+   - { "op": "update_stage", "stage": "Deploy", "description": "...", "toolIds": ["terraform", "sentinel", "aws"], "contexts": ["user"] }
    - { "op": "add_stage", "title": "Security", "description": "...", "afterStage": "Build/Test", "toolIds": [], "capabilities": [] }
    - { "op": "remove_stage", "stage": "Monitor" }
    - { "op": "add_task", "stage": "Build/Test", "title": "Run Snyk scan", "description": "..." }
@@ -41,8 +41,10 @@ CHOOSE THE RIGHT OUTPUT MODE:
            "owner": "Engineering",
            "beneficiary": "Product",
            "toolIds": ["github", "python", "node"],
+           "contexts": ["user"],
            "capabilities": ["feature-management", "release-autopilot"],
            "capabilityStatus": { "feature-management": "next", "release-autopilot": "next" },
+           "capabilityPovState": {},
            "capabilityCitations": { "feature-management": ["tag-1"] },
            "tasks": [{ "id": "task-1", "title": "Open pull request", "description": "Short detail.", "owner": "", "beneficiary": "", "capabilities": [] }]
          }
@@ -67,6 +69,11 @@ MATURITY STATUS ("status" / "capabilityStatus"):
 - "future": nice-to-have or interested later, NOT in the next phase or POV
 - "out-of-scope": explicitly ruled out (e.g. "not in production", "not necessary")
 
+POV PROGRESS ("povState" in set_capability, "capabilityPovState" in stages):
+- Only set when the capability's status is "pov". Otherwise omit it.
+- Values: "planned" (discussed or agreed, not started), "in-progress", "completed" (tested or delivered), "incomplete" (attempted, not finished), "deferred" (in the POV but moved later).
+- Example: { "op": "set_capability", "stages": ["Build and verify"], "capability": "feature-management", "status": "pov", "povState": "completed" }
+
 When the user says something like "Mark Experimentation as POV for Build/Test and Deploy, and the rest as Future":
 - Emit a "set_capability" op with "status": "pov" for ["Build/Test", "Deploy"], AND
 - Emit a "set_capability" op with "status": "future" for all other stages where that capability exists (or "set_capability" for each remaining capability/stage mentioned).
@@ -77,10 +84,15 @@ ${capList}
 ALLOWED TOOL IDs:
 [${toolList}]
 
+ALLOWED CONTEXT KINDS (for stage "contexts", NOT "toolIds"):
+["user", "device"]
+
 FIELD RULES:
 - Stages and tasks use "title" (NOT "name"). Tags use "label" (NOT "name").
 - Normalize typos (e.g. "monitr" -> "Monitor", "GHA" -> "GitHub Actions").
-- Put product names, teams, regions, or tools not in toolIds (like "Grafana", "Snyk", "Front242", "BackStreet", "us-east-1") into descriptions and/or tags.`;
+- Put product names, teams, regions, or tools not in toolIds (like "Grafana", "Snyk", "Front242", "BackStreet", "us-east-1") into descriptions and/or tags.
+- Only include "agent-management" if the user explicitly mentions AI agents or LLM prompts.
+- Do not invent stage owners if the prompt does not name one (leave "owner" empty).`;
 }
 
 export function buildTurnContext(currentDiagram: Diagram, userPrompt: string): string {

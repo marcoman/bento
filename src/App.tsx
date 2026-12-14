@@ -3,6 +3,7 @@ import { ChatPanel } from './components/ChatPanel';
 import { DiagramCanvas } from './components/DiagramCanvas';
 import { ImportDialog } from './components/ImportDialog';
 import { CAPABILITIES, PILLAR_LABELS } from './data/capabilities';
+import { POV_SUBSTATES } from './data/povState';
 import {
   PIPELINE_TEMPLATES,
   STAGE_TEMPLATES,
@@ -14,6 +15,7 @@ import {
   CapabilityId,
   CapabilityPillar,
   CapabilityStatus,
+  PovSubState,
   Diagram,
   FeedbackLoop,
   GateType,
@@ -225,11 +227,34 @@ export function App() {
     capId: CapabilityId,
     status: CapabilityStatus
   ) => {
+    updateStage(stageId, (stage) => {
+      const nextStage: Stage = {
+        ...stage,
+        capabilityStatus: {
+          ...stage.capabilityStatus,
+          [capId]: status,
+        },
+      };
+      // POV sub-state only exists while the capability is POV.
+      if (status !== 'pov' && stage.capabilityPovState?.[capId] !== undefined) {
+        const rest = { ...stage.capabilityPovState };
+        delete rest[capId];
+        nextStage.capabilityPovState = Object.keys(rest).length > 0 ? rest : undefined;
+      }
+      return nextStage;
+    });
+  };
+
+  const setCapabilityPovState = (
+    stageId: string,
+    capId: CapabilityId,
+    povState: PovSubState
+  ) => {
     updateStage(stageId, (stage) => ({
       ...stage,
-      capabilityStatus: {
-        ...stage.capabilityStatus,
-        [capId]: status,
+      capabilityPovState: {
+        ...stage.capabilityPovState,
+        [capId]: povState,
       },
     }));
   };
@@ -1401,6 +1426,26 @@ export function App() {
                                   </button>
                                 ))}
                               </div>
+                              {currentStatus === 'pov' && (
+                                <div className="cap-substate-row" role="group" aria-label="POV progress">
+                                  {POV_SUBSTATES.map((sub) => {
+                                    const active =
+                                      selectedStage.capabilityPovState?.[cap.id] === sub.id;
+                                    return (
+                                      <button
+                                        key={sub.id}
+                                        type="button"
+                                        className={`status-btn is-sub ${active ? 'is-active' : ''}`}
+                                        onClick={() =>
+                                          setCapabilityPovState(selectedStage.id, cap.id, sub.id)
+                                        }
+                                      >
+                                        {sub.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
                               <div className="cap-tags-picker">
                                 {diagram.tags.map((tag) => {
                                   const isAttached = attachedTags.includes(tag.id);

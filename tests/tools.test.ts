@@ -9,8 +9,8 @@ import { parseDiagramJson } from '../src/utils/export';
 const ICONS = path.resolve('reference/icons');
 
 describe('tool catalog', () => {
-  it('has thirty marks and a file for each', () => {
-    expect(TOOLS).toHaveLength(30);
+  it('has thirty-two marks and a file for each', () => {
+    expect(TOOLS).toHaveLength(32);
     for (const tool of TOOLS) {
       const file = path.join(ICONS, tool.file);
       expect(fs.existsSync(file), tool.file).toBe(true);

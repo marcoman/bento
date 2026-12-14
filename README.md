@@ -67,3 +67,7 @@ Open the local URL printed by Vite (typically `http://localhost:5173`).
 - TODO: Export to a shared drive (Google Drive, OneDrive, etc.)
 - TODO: Add support to identify context, and render a context view
 - TODO: Evaluate Fork stage type (2+ parallel branches) if needed beyond parallel stage tasks
+- TODO: Export to PDF
+- TODO: Enhanced file load with a project browser. Organize files into projects per customer, with each customer's icons and assets stored in that customer's folder.
+- TODO: Suggest LaunchDarkly capabilities for an existing pipeline. Customers may arrive with a standard CI/CD model and no LaunchDarkly awareness, so bento should propose where capabilities fit.
+- TODO: Evaluate fine-grained LaunchDarkly governance concepts (teams, roles, API tokens, and flag lifecycle policies) — deferred until we decide whether they belong on pipeline diagrams.

@@ -14,7 +14,12 @@ export type CapabilityId =
 
 export type GateType = 'automated' | 'manual';
 
+export type ContextKind = 'user' | 'device';
+
 export type CapabilityStatus = 'current' | 'pov' | 'next' | 'future' | 'out-of-scope';
+
+/** Progress of a capability that is in the POV. Only meaningful when status is 'pov'. */
+export type PovSubState = 'planned' | 'in-progress' | 'completed' | 'incomplete' | 'deferred';
 
 export interface CapabilityDef {
   id: CapabilityId;
@@ -60,9 +65,13 @@ export interface Stage {
   tasks: Task[];
   capabilities: CapabilityId[];
   capabilityStatus?: Partial<Record<CapabilityId, CapabilityStatus>>;
+  /** POV progress per capability. Kept only while that capability's status is 'pov'. */
+  capabilityPovState?: Partial<Record<CapabilityId, PovSubState>>;
   capabilityCitations?: Partial<Record<CapabilityId, string[]>>;
   /** Tool marks drawn in a row at the bottom of the stage. Catalog ids. */
   toolIds?: string[];
+  /** LaunchDarkly targeting context kinds evaluated or managed in this stage. */
+  contexts?: ContextKind[];
   gateAfter?: StageGate | null;
 }
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { CAPABILITIES, CAPABILITY_MAP, isCapabilityEnabled } from '../data/capabilities';
+import { POV_SUBSTATE_LABEL } from '../data/povState';
 import { orderToolIds, TOOL_BY_ID, toolIconPath } from '../data/tools';
 import { CapabilityId, CapabilityStatus, Diagram, Stage } from '../types';
 
@@ -357,7 +358,12 @@ function computeLayouts(diagram: Diagram): {
 
         const pills: PillItem[] = [];
         if (status === 'pov') {
-          pills.push({ label: 'POV', kind: 'pov' });
+          const sub = stage.capabilityPovState?.[capId];
+          const subLabel = sub ? POV_SUBSTATE_LABEL.get(sub) : undefined;
+          pills.push({
+            label: subLabel ? `POV · ${subLabel.toUpperCase()}` : 'POV',
+            kind: 'pov',
+          });
         } else if (status === 'next') {
           pills.push({ label: 'NEXT', kind: 'next' });
         } else if (status === 'future') {
