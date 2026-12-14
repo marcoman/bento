@@ -142,10 +142,15 @@ function slugify(text: string): string {
   );
 }
 
+/** File name used when saving a diagram JSON download. */
+export function diagramJsonFileName(diagram: Diagram): string {
+  return `${slugify(diagram.title)}.bento.json`;
+}
+
 // TODO: Remember the file name after the first save, and write the next save to that same file.
 export function saveDiagramJson(diagram: Diagram): void {
   const json = JSON.stringify(diagram, null, 2);
-  triggerDownload(`${slugify(diagram.title)}.bento.json`, json, 'application/json');
+  triggerDownload(diagramJsonFileName(diagram), json, 'application/json');
 }
 
 export function parseDiagramJson(text: string): Diagram {

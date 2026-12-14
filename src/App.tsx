@@ -4,6 +4,7 @@ import { DiagramCanvas } from './components/DiagramCanvas';
 import { DrawerSection } from './components/DrawerSection';
 import { PersonField } from './components/PersonField';
 import { ImportDialog } from './components/ImportDialog';
+import { LoadMenu } from './components/LoadMenu';
 import { CAPABILITIES, PILLAR_LABELS } from './data/capabilities';
 import {
   POV_PROGRESS_OPTIONS,
@@ -31,6 +32,7 @@ import {
 } from './types';
 import { appendImportedStages, importedToDiagram } from './import/toDiagram';
 import {
+  diagramJsonFileName,
   exportDiagramHtml,
   exportDiagramSvg,
   parseDiagramJson,
@@ -39,6 +41,7 @@ import {
 import { inspectorTabAfterStageSelect, type InspectorTab } from './ui/inspector';
 import { resolvePersonEntry } from './ui/people';
 import { collapsedAfterToggle, PanelId, parseUiState, serializeUiState } from './ui/panels';
+import { findRecent, listRecents, rememberRecent, type RecentEntry } from './ui/recents';
 
 function instantiateTemplate(templateId: string): Diagram {
   const tpl =
@@ -64,7 +67,7 @@ export function App() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
-  const [templateId, setTemplateId] = useState('cicd-reference');
+  const [recents, setRecents] = useState<RecentEntry[]>(() => listRecents());
   const [drawerWidth, setDrawerWidth] = useState(360);
   const [isResizing, setIsResizing] = useState(false);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
@@ -587,6 +590,16 @@ export function App() {
     }));
   };
 
+  const applyLoadedDiagram = (loaded: Diagram, label: string) => {
+    setLogoDataUrl((current) =>
+      loaded.logoFile && loaded.logoFile === diagram.logoFile ? current : null
+    );
+    setDiagram(loaded);
+    setSelectedStageId(loaded.stages[0]?.id ?? null);
+    if (loaded.stages.length === 0) setInspectorTab('diagram');
+    notify(label);
+  };
+
   const handleLoadJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -594,13 +607,8 @@ export function App() {
     reader.onload = () => {
       try {
         const loaded = parseDiagramJson(String(reader.result));
-        setLogoDataUrl((current) =>
-          loaded.logoFile && loaded.logoFile === diagram.logoFile ? current : null
-        );
-        setDiagram(loaded);
-        setSelectedStageId(loaded.stages[0]?.id ?? null);
-        if (loaded.stages.length === 0) setInspectorTab('diagram');
-        notify(`Loaded ${file.name}`);
+        setRecents(rememberRecent(file.name, loaded));
+        applyLoadedDiagram(loaded, `Loaded ${file.name}`);
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to parse JSON');
       }
@@ -612,11 +620,21 @@ export function App() {
   const loadPipelineTemplate = (nextTemplateId: string) => {
     if (!nextTemplateId) return;
     const next = instantiateTemplate(nextTemplateId);
-    setTemplateId(nextTemplateId);
     setLogoDataUrl(null);
     setDiagram(next);
     setSelectedStageId(next.stages[0]?.id ?? null);
     notify(`Loaded template "${next.title}"`);
+  };
+
+  const loadRecentEntry = (recentId: string) => {
+    const entry = findRecent(recentId);
+    if (!entry) {
+      setRecents(listRecents());
+      notify('That recent file is no longer available.');
+      return;
+    }
+    setRecents(rememberRecent(entry.name, entry.diagram));
+    applyLoadedDiagram(entry.diagram, `Loaded ${entry.name}`);
   };
 
   return (
@@ -625,26 +643,21 @@ export function App() {
       <header className="topbar">
         <div className="topbar-left">
           <span className="brand">bento</span>
-          <select
-            className="select-input"
-            aria-label="Load pipeline template"
-            value={templateId}
-            onChange={(e) => loadPipelineTemplate(e.target.value)}
-          >
-            {templateId === '' && <option value="">Imported pipeline</option>}
-            {PIPELINE_TEMPLATES.map((t) => (
-              <option key={t.id} value={t.id}>
-                Template: {t.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setImportOpen(true)}
-          >
-            Import
-          </button>
+          <LoadMenu
+            templates={PIPELINE_TEMPLATES}
+            recents={recents}
+            onTemplate={loadPipelineTemplate}
+            onRecent={loadRecentEntry}
+            onImport={() => setImportOpen(true)}
+            onOpen={() => fileInputRef.current?.click()}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.bento.json"
+            style={{ display: 'none' }}
+            onChange={handleLoadJson}
+          />
           <button
             type="button"
             className="btn btn-danger-outline"
@@ -721,26 +734,14 @@ export function App() {
             type="button"
             className="btn"
             onClick={() => {
+              const name = diagramJsonFileName(diagram);
               saveDiagramJson(diagram);
-              notify('Saved .bento.json');
+              setRecents(rememberRecent(name, diagram));
+              notify(`Saved ${name}`);
             }}
           >
             Save JSON
           </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            Load JSON
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,.bento.json"
-            style={{ display: 'none' }}
-            onChange={handleLoadJson}
-          />
           <button
             type="button"
             className="btn"
@@ -786,7 +787,6 @@ export function App() {
               : importedToDiagram(pipeline);
           const next = diagram.logoFile ? { ...built, logoFile: diagram.logoFile } : built;
           setDiagram(next);
-          setTemplateId('');
           const selectedIndex = append && previousCount > 0 ? previousCount : 0;
           setSelectedStageId(next.stages[selectedIndex]?.id ?? null);
           setInspectorTab(next.stages.length === 0 ? 'diagram' : 'stage');
@@ -1805,7 +1805,7 @@ export function App() {
 
                 <DrawerSection
                   id="tools"
-                  title="Tools"
+                  title="Integrations"
                   shut={sectionShut('tools')}
                   onToggle={togglePanel}
                 >
@@ -1815,13 +1815,13 @@ export function App() {
                   <input
                     type="search"
                     className="text-input tool-search"
-                    placeholder="Search tools"
-                    aria-label="Search tools"
+                    placeholder="Search integrations"
+                    aria-label="Search integrations"
                     value={toolQuery}
                     onChange={(e) => setToolQuery(e.target.value)}
                   />
                   {visibleTools.length === 0 ? (
-                    <p className="empty-hint">No tools match.</p>
+                    <p className="empty-hint">No integrations match.</p>
                   ) : (
                     <div className="tool-picker">
                       {visibleTools.map((tool) => {
