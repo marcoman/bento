@@ -57,7 +57,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       }
       if (list.length === 0) {
         setModelError(
-          'No chat models. Start Ollama, or export AWS_ACCESS_KEY and AWS_SECRET_ACCESS_KEY and restart the dev server.'
+          'No chat models. Start Ollama, or export ANTHROPIC_API_KEY or AWS_ACCESS_KEY / AWS_SECRET_ACCESS_KEY and restart the dev server.'
         );
       }
     } finally {

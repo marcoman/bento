@@ -6,6 +6,7 @@ import {
 } from '@aws-sdk/client-bedrock-runtime';
 import { defineConfig, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { ANTHROPIC_MODELS } from './src/chat/anthropicCatalog';
 import { BEDROCK_MODELS } from './src/chat/bedrockCatalog';
 import { parseUiState, serializeUiState } from './src/ui/panels';
 
@@ -161,17 +162,25 @@ function uiStateFile(): Plugin {
   };
 }
 
-function awsBedrockEnv(): { accessKeyId: string; secretAccessKey: string; region: string } | null {
+function awsBedrockEnv(): {
+  accessKeyId: string;
+  secretAccessKey: string;
+  sessionToken?: string;
+  region: string;
+} | null {
   const accessKeyId = (process.env.AWS_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY || '').trim();
   const secretAccessKey = (process.env.AWS_SECRET_ACCESS_KEY || '').trim();
+  const sessionToken = (process.env.AWS_SESSION_TOKEN || '').trim() || undefined;
   const region = (process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1').trim();
   if (!accessKeyId || !secretAccessKey) return null;
-  return { accessKeyId, secretAccessKey, region };
+  return { accessKeyId, secretAccessKey, sessionToken, region };
 }
 
 /**
  * Curated Bedrock chat. Credentials stay in the server process.
- * AWS_ACCESS_KEY is accepted because this host exports that name, not AWS_ACCESS_KEY_ID.
+ * Accepts long-lived keys (AWS_ACCESS_KEY / AWS_ACCESS_KEY_ID) or SSO-exported
+ * temps from `aws configure export-credentials --format env` (includes
+ * AWS_SESSION_TOKEN).
  */
 function bedrockChat(): Plugin {
   const sendJson = (res: Connect.ServerResponse, status: number, body: unknown): void => {
@@ -190,7 +199,8 @@ function bedrockChat(): Plugin {
     const creds = awsBedrockEnv();
     if (!creds) {
       sendJson(res, 503, {
-        error: 'Set AWS_ACCESS_KEY and AWS_SECRET_ACCESS_KEY, then restart the dev server.',
+        error:
+          'Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN for SSO), then restart the dev server.',
       });
       return;
     }
@@ -239,6 +249,7 @@ function bedrockChat(): Plugin {
             credentials: {
               accessKeyId: creds.accessKeyId,
               secretAccessKey: creds.secretAccessKey,
+              ...(creds.sessionToken ? { sessionToken: creds.sessionToken } : {}),
             },
           });
           const response = await client.send(
@@ -246,7 +257,7 @@ function bedrockChat(): Plugin {
               modelId,
               system: payload.system ? [{ text: payload.system }] : undefined,
               messages,
-              inferenceConfig: { maxTokens: 4096, temperature: 0.2 },
+              inferenceConfig: { maxTokens: 16384, temperature: 0.2 },
             })
           );
           const text = (response.output?.message?.content ?? [])
@@ -273,8 +284,136 @@ function bedrockChat(): Plugin {
   };
 }
 
+/**
+ * Curated Anthropic chat. ANTHROPIC_API_KEY stays in the server process.
+ */
+function anthropicChat(): Plugin {
+  const sendJson = (res: Connect.ServerResponse, status: number, body: unknown): void => {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(body));
+  };
+
+  const apiKey = (): string | null => {
+    const key = (process.env.ANTHROPIC_API_KEY || '').trim();
+    return key || null;
+  };
+
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const url = req.url?.split('?')[0];
+    if (url !== '/api/anthropic/models' && url !== '/api/anthropic/chat') {
+      next();
+      return;
+    }
+
+    const key = apiKey();
+    if (!key) {
+      sendJson(res, 503, {
+        error: 'Set ANTHROPIC_API_KEY, then restart the dev server.',
+      });
+      return;
+    }
+
+    if (url === '/api/anthropic/models' && req.method === 'GET') {
+      sendJson(res, 200, { models: ANTHROPIC_MODELS });
+      return;
+    }
+
+    if (url !== '/api/anthropic/chat' || req.method !== 'POST') {
+      next();
+      return;
+    }
+
+    let body = '';
+    req.on('data', (chunk: Buffer | string) => {
+      body += String(chunk);
+      if (body.length > 500_000) req.destroy();
+    });
+    req.on('end', () => {
+      void (async () => {
+        try {
+          const payload = JSON.parse(body) as {
+            modelId?: string;
+            system?: string;
+            messages?: { role?: string; content?: string }[];
+          };
+          const modelId = payload.modelId ?? '';
+          if (!ANTHROPIC_MODELS.some((model) => model.id === modelId)) {
+            sendJson(res, 400, { error: 'That Anthropic model is not in the curated list.' });
+            return;
+          }
+          const messages = (payload.messages ?? [])
+            .filter((entry) => entry.role === 'user' || entry.role === 'assistant')
+            .map((entry) => ({
+              role: entry.role as 'user' | 'assistant',
+              content: String(entry.content ?? ''),
+            }));
+          if (messages.length === 0) {
+            sendJson(res, 400, { error: 'Anthropic needs at least one message.' });
+            return;
+          }
+
+          const response = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-api-key': key,
+              'anthropic-version': '2023-06-01',
+            },
+            body: JSON.stringify({
+              model: modelId,
+              // Large POV imports need headroom: Sonnet can spend thousands of
+              // tokens on thinking before the JSON, and 4k truncated mid-object.
+              max_tokens: 16384,
+              system: payload.system || undefined,
+              messages,
+            }),
+          });
+          const data = (await response.json()) as {
+            content?: { type?: string; text?: string }[];
+            usage?: { input_tokens?: number; output_tokens?: number };
+            error?: { message?: string };
+          };
+          if (!response.ok) {
+            sendJson(res, 502, {
+              error: data.error?.message || `Anthropic error (${response.status}).`,
+            });
+            return;
+          }
+          const text = (data.content ?? [])
+            .filter((block) => block.type === 'text')
+            .map((block) => block.text ?? '')
+            .join('');
+          sendJson(res, 200, {
+            text,
+            inputTokens: data.usage?.input_tokens,
+            outputTokens: data.usage?.output_tokens,
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Anthropic request failed.';
+          sendJson(res, 502, { error: message });
+        }
+      })();
+    });
+  };
+
+  return {
+    name: 'anthropic-chat',
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), referenceIcons(), uiStateFile(), llmPerfLogger(), bedrockChat()],
+  plugins: [
+    react(),
+    referenceIcons(),
+    uiStateFile(),
+    llmPerfLogger(),
+    bedrockChat(),
+    anthropicChat(),
+  ],
   server: {
     proxy: {
       '/api/ollama': {

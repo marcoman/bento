@@ -17,37 +17,81 @@ An opinionated interactive diagram assembler for mapping software delivery workf
 
 ### Prerequisites
 
-- **Node.js 20+** and **npm** (`node -v` to check)
-- *(Optional)* **[Ollama](https://ollama.com/)** if you want to use the **Chat** tab with a local LLM
+- **[nvm](https://github.com/nvm-sh/nvm)** (Node Version Manager) — same idea as Python’s `venv` / `pyenv`: pin a runtime per project instead of one global Node.
+- **Node.js 22+** and **npm**. This repo pins `22` in `.nvmrc`. After `cd bento`, run `nvm use` (or `nvm install` the first time).
+- Check with `node -v` — you want `v22.x`.
+
+Chat is optional. Pick zero or more of: Ollama (local), Anthropic (cloud), Bedrock (cloud). All cloud keys stay in the **shell environment**; the browser never sees them. The Vite dev server reads `process.env` when it starts, so export vars **before** `npm run dev`, or restart after changing them.
 
 ### Install & Run
 
 ```bash
 git clone <repo-url>
 cd bento
-npm install
+nvm install    # first time: installs the version in .nvmrc
+nvm use        # every session in this directory
+npm install    # like pip install -r requirements.txt
 npm run dev
 ```
 
 Open the local URL printed by Vite (typically `http://localhost:5173`).
 
-> **Note:** After a `git pull`, run `npm install` again if dependencies changed.
+> After a `git pull`, run `npm install` again if dependencies changed (missing-module errors are usually that).
 
-### Using the Chat Tab (Optional, Local LLM via Ollama)
+### Chat: environment variables (preferred)
 
-1. Start Ollama locally:
-   ```bash
-   ollama serve
-   ```
-2. Pull a chat-capable model (for example `qwen2.5:7b` or `llama3.1:8b`):
-   ```bash
-   ollama pull qwen2.5:7b
-   ```
-3. Open the **Chat** tab in the right-hand inspector panel, pick your model, and describe your pipeline or follow-up edits. Every change auto-applies with a 1-click **Undo change** button.
+bento’s cloud providers are configured only by env vars in the shell that runs `npm run dev`.
 
-### Using the Chat Tab with Bedrock
+| Provider | Variables | Models in the picker |
+|----------|-----------|----------------------|
+| Anthropic | `ANTHROPIC_API_KEY` | Claude Haiku 5.5, Sonnet 5, Sonnet 5.5 |
+| Bedrock | `AWS_ACCESS_KEY_ID` (or `AWS_ACCESS_KEY`), `AWS_SECRET_ACCESS_KEY`, optional `AWS_SESSION_TOKEN`, optional `AWS_REGION` (default `us-east-1`) | Qwen3 32B, Qwen3 Coder 30B |
 
-On a machine with no GPU, Bedrock is the faster option. Export `AWS_ACCESS_KEY` (or `AWS_ACCESS_KEY_ID`) and `AWS_SECRET_ACCESS_KEY`, then restart `npm run dev`. The region defaults to `us-east-1`. The picker then offers Qwen3 32B and Qwen3 Coder 30B. The browser never sees the keys. The dev server reads them from the environment.
+Example (Anthropic):
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+npm run dev
+```
+
+Example (Bedrock with long-lived keys — the usual model):
+
+```bash
+export AWS_ACCESS_KEY_ID=...
+export AWS_SECRET_ACCESS_KEY=...
+# optional: export AWS_REGION=us-east-1
+npm run dev
+```
+
+You can put stable exports in `~/.zshrc`. Open the **Chat** tab, pick a model, and describe the pipeline. Changes auto-apply with **Undo change**.
+
+### Chat: Bedrock via SSO (fills the same env vars)
+
+Some hosts do not use long-lived access keys. On those machines, AWS SSO is only a way to **populate the same Bedrock env vars** before you start the app. Prefer that mental model over teaching the app about profiles.
+
+1. Keep `AWS_PROFILE` in `~/.zshrc` if you like (constant for your account).
+2. Source the helper in the same shell you will use for Vite:
+
+```bash
+source scripts/aws-bedrock-env.zsh --login   # browser SSO once / after expiry
+source scripts/aws-bedrock-env.zsh           # refresh temps into the shell
+npm run dev
+```
+
+That runs `aws configure export-credentials --format env` under the hood and sets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN`. Temps expire; re-source (and `--login` if SSO expired) when Bedrock calls fail.
+
+Optional aliases (path adjusted to your clone):
+
+```bash
+alias bedrock-env='source ~/code/bento/scripts/aws-bedrock-env.zsh'
+alias bedrock-login='source ~/code/bento/scripts/aws-bedrock-env.zsh --login'
+```
+
+### Chat: Ollama (local, optional)
+
+1. Install and start [Ollama](https://ollama.com/): `ollama serve`
+2. Pull a chat model: `ollama pull qwen2.5:7b`
+3. Restart or start `npm run dev`; local models appear in the Chat picker alongside any cloud providers whose env vars are set.
 
 ### Other Commands
 

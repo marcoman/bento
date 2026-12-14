@@ -1,5 +1,11 @@
 import { Diagram } from '../types';
 import {
+  ANTHROPIC_MODELS,
+  type AnthropicModel,
+  anthropicModelId,
+  anthropicPickerValue,
+} from './anthropicCatalog';
+import {
   BEDROCK_MODELS,
   type BedrockModel,
   bedrockModelId,
@@ -80,14 +86,14 @@ interface OllamaChatResponse {
 }
 
 export interface ChatModelChoice {
-  /** Value stored in the picker. Ollama uses the model name. Bedrock uses a bedrock: prefix. */
+  /** Value stored in the picker. Ollama uses the model name. Bedrock/Anthropic use a prefix. */
   id: string;
   label: string;
 }
 
 /**
- * Ollama models, then the curated Bedrock list when the dev server has AWS credentials.
- * Either side can be missing. The caller only needs a non-empty list.
+ * Ollama models, then curated Bedrock and Anthropic lists when the env has credentials.
+ * Any side can be missing. The caller only needs a non-empty list.
  */
 export async function listChatModels(): Promise<ChatModelChoice[]> {
   const choices: ChatModelChoice[] = [];
@@ -98,7 +104,7 @@ export async function listChatModels(): Promise<ChatModelChoice[]> {
       choices.push({ id: name, label: `${ollamaProvider.name}: ${name}` });
     }
   } catch {
-    // Ollama is optional. Bedrock can still answer.
+    // Ollama is optional. Cloud providers can still answer.
   }
 
   try {
@@ -117,12 +123,28 @@ export async function listChatModels(): Promise<ChatModelChoice[]> {
     // Dev server has no AWS credentials, or this isn't the Vite server.
   }
 
+  try {
+    const res = await fetch('/api/anthropic/models');
+    if (res.ok) {
+      const data = (await res.json()) as { models?: AnthropicModel[] };
+      for (const model of data.models ?? []) {
+        if (!ANTHROPIC_MODELS.some((known) => known.id === model.id)) continue;
+        choices.push({
+          id: anthropicPickerValue(model.id),
+          label: `Anthropic: ${model.label}`,
+        });
+      }
+    }
+  } catch {
+    // Dev server has no ANTHROPIC_API_KEY, or this isn't the Vite server.
+  }
+
   return choices;
 }
 
 /**
- * Local Ollama via the Vite proxy, and a curated Bedrock list via /api/bedrock/chat.
- * The browser never sees AWS credentials. The dev server reads them from the environment.
+ * Local Ollama via the Vite proxy, plus curated Bedrock and Anthropic lists.
+ * The browser never sees cloud credentials. The dev server reads them from the environment.
  */
 export const ollamaProvider: ChatProvider = {
   name: 'Ollama (Local)',
@@ -180,7 +202,12 @@ export const ollamaProvider: ChatProvider = {
     const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
     const startedAt = performance.now();
     const bedrockId = bedrockModelId(model);
-    const providerName = bedrockId ? 'Bedrock' : this.name;
+    const anthropicId = anthropicModelId(model);
+    const providerName = bedrockId ? 'Bedrock' : anthropicId ? 'Anthropic' : this.name;
+    const systemPrompt = messages.find((entry) => entry.role === 'system')?.content ?? '';
+    const turnMessages = messages
+      .filter((entry) => entry.role !== 'system')
+      .map((entry) => ({ role: entry.role, content: entry.content }));
 
     console.info(
       `[bento:llm] START provider="${providerName}" model="${model}" promptChars=${promptChars}`
@@ -199,10 +226,8 @@ export const ollamaProvider: ChatProvider = {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             modelId: bedrockId,
-            system: messages.find((entry) => entry.role === 'system')?.content ?? '',
-            messages: messages
-              .filter((entry) => entry.role !== 'system')
-              .map((entry) => ({ role: entry.role, content: entry.content })),
+            system: systemPrompt,
+            messages: turnMessages,
           }),
         });
         if (!res.ok) {
@@ -222,6 +247,35 @@ export const ollamaProvider: ChatProvider = {
           outputTokens?: number;
         };
         rawContent = stripThinking(data.text ?? '');
+        tokensIn = data.inputTokens;
+        tokensOut = data.outputTokens;
+      } else if (anthropicId) {
+        const res = await fetch('/api/anthropic/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            modelId: anthropicId,
+            system: systemPrompt,
+            messages: turnMessages,
+          }),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          let message = errText;
+          try {
+            const parsed = JSON.parse(errText) as { error?: string };
+            if (parsed.error) message = parsed.error;
+          } catch {
+            // The server sent plain text.
+          }
+          throw new Error(message || `Anthropic error (${res.status}).`);
+        }
+        const data = (await res.json()) as {
+          text?: string;
+          inputTokens?: number;
+          outputTokens?: number;
+        };
+        rawContent = data.text ?? '';
         tokensIn = data.inputTokens;
         tokensOut = data.outputTokens;
       } else {
