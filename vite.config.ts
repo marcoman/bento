@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  BedrockRuntimeClient,
+  ConverseCommand,
+} from '@aws-sdk/client-bedrock-runtime';
 import { defineConfig, type Connect, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { BEDROCK_MODELS } from './src/chat/bedrockCatalog';
+import { parseUiState, serializeUiState } from './src/ui/panels';
 
 /** Serve reference/icons from this repo, in dev and in the built app. */
 function referenceIcons(): Plugin {
@@ -92,8 +98,183 @@ function llmPerfLogger(): Plugin {
   };
 }
 
+/** Read and write .bento/ui.json. The browser cannot touch the repo itself. */
+function uiStateFile(): Plugin {
+  const file = path.resolve('.bento/ui.json');
+
+  const send = (res: Connect.ServerResponse, body: string): void => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(body);
+  };
+
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const url = req.url?.split('?')[0];
+    if (url !== '/api/ui') {
+      next();
+      return;
+    }
+    if (req.method === 'GET') {
+      let text = '{"collapsed":[]}';
+      try {
+        text = fs.readFileSync(file, 'utf8');
+      } catch {
+        // No file yet. Every section stays open.
+      }
+      try {
+        send(res, serializeUiState(parseUiState(JSON.parse(text))));
+      } catch {
+        send(res, serializeUiState(parseUiState(null)));
+      }
+      return;
+    }
+    if (req.method === 'PUT') {
+      let body = '';
+      req.on('data', (chunk: Buffer | string) => {
+        body += String(chunk);
+        if (body.length > 8000) req.destroy();
+      });
+      req.on('end', () => {
+        try {
+          const state = parseUiState(JSON.parse(body));
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          const text = serializeUiState(state);
+          fs.writeFileSync(file, text);
+          send(res, text);
+        } catch {
+          res.statusCode = 400;
+          send(res, serializeUiState(parseUiState(null)));
+        }
+      });
+      return;
+    }
+    next();
+  };
+
+  return {
+    name: 'ui-state-file',
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware);
+    },
+  };
+}
+
+function awsBedrockEnv(): { accessKeyId: string; secretAccessKey: string; region: string } | null {
+  const accessKeyId = (process.env.AWS_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY || '').trim();
+  const secretAccessKey = (process.env.AWS_SECRET_ACCESS_KEY || '').trim();
+  const region = (process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1').trim();
+  if (!accessKeyId || !secretAccessKey) return null;
+  return { accessKeyId, secretAccessKey, region };
+}
+
+/**
+ * Curated Bedrock chat. Credentials stay in the server process.
+ * AWS_ACCESS_KEY is accepted because this host exports that name, not AWS_ACCESS_KEY_ID.
+ */
+function bedrockChat(): Plugin {
+  const sendJson = (res: Connect.ServerResponse, status: number, body: unknown): void => {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(body));
+  };
+
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const url = req.url?.split('?')[0];
+    if (url !== '/api/bedrock/models' && url !== '/api/bedrock/chat') {
+      next();
+      return;
+    }
+
+    const creds = awsBedrockEnv();
+    if (!creds) {
+      sendJson(res, 503, {
+        error: 'Set AWS_ACCESS_KEY and AWS_SECRET_ACCESS_KEY, then restart the dev server.',
+      });
+      return;
+    }
+
+    if (url === '/api/bedrock/models' && req.method === 'GET') {
+      sendJson(res, 200, { models: BEDROCK_MODELS });
+      return;
+    }
+
+    if (url !== '/api/bedrock/chat' || req.method !== 'POST') {
+      next();
+      return;
+    }
+
+    let body = '';
+    req.on('data', (chunk: Buffer | string) => {
+      body += String(chunk);
+      if (body.length > 500_000) req.destroy();
+    });
+    req.on('end', () => {
+      void (async () => {
+        try {
+          const payload = JSON.parse(body) as {
+            modelId?: string;
+            system?: string;
+            messages?: { role?: string; content?: string }[];
+          };
+          const modelId = payload.modelId ?? '';
+          if (!BEDROCK_MODELS.some((model) => model.id === modelId)) {
+            sendJson(res, 400, { error: 'That Bedrock model is not in the curated list.' });
+            return;
+          }
+          const messages = (payload.messages ?? [])
+            .filter((entry) => entry.role === 'user' || entry.role === 'assistant')
+            .map((entry) => ({
+              role: entry.role as 'user' | 'assistant',
+              content: [{ text: String(entry.content ?? '') }],
+            }));
+          if (messages.length === 0) {
+            sendJson(res, 400, { error: 'Bedrock needs at least one message.' });
+            return;
+          }
+
+          const client = new BedrockRuntimeClient({
+            region: creds.region,
+            credentials: {
+              accessKeyId: creds.accessKeyId,
+              secretAccessKey: creds.secretAccessKey,
+            },
+          });
+          const response = await client.send(
+            new ConverseCommand({
+              modelId,
+              system: payload.system ? [{ text: payload.system }] : undefined,
+              messages,
+              inferenceConfig: { maxTokens: 4096, temperature: 0.2 },
+            })
+          );
+          const text = (response.output?.message?.content ?? [])
+            .map((block) => ('text' in block ? block.text ?? '' : ''))
+            .join('');
+          sendJson(res, 200, {
+            text,
+            inputTokens: response.usage?.inputTokens,
+            outputTokens: response.usage?.outputTokens,
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Bedrock request failed.';
+          sendJson(res, 502, { error: message });
+        }
+      })();
+    });
+  };
+
+  return {
+    name: 'bedrock-chat',
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), referenceIcons(), llmPerfLogger()],
+  plugins: [react(), referenceIcons(), uiStateFile(), llmPerfLogger(), bedrockChat()],
   server: {
     proxy: {
       '/api/ollama': {

@@ -1,18 +1,20 @@
 import { CAPABILITY_MAP } from '../data/capabilities';
 import { makeId } from '../data/library';
-import { normalizePovSubState } from '../data/povState';
 import { TOOL_BY_ID } from '../data/tools';
 import {
   CapabilityId,
   CapabilityStatus,
-  PovSubState,
   Diagram,
+  AccountTeam,
   FeedbackLoop,
+  Person,
   Stage,
   StageGate,
   Tag,
   Task,
+  emptyAccountTeam,
 } from '../types';
+import { cleanCapabilityPov } from '../data/capabilityStatus';
 import { applyPatchOps, normalizeContexts, normalizeStatus } from './patch';
 
 const VALID_STATUSES = new Set<string>([
@@ -54,11 +56,15 @@ function isValidCapability(id: unknown): id is CapabilityId {
   return typeof id === 'string' && id in CAPABILITY_MAP;
 }
 
-function sanitizeTags(rawTags: unknown, fallback: Tag[]): Tag[] {
-  if (!Array.isArray(rawTags)) return fallback;
+function sanitizeNamedList<T extends { id: string; label: string }>(
+  rawItems: unknown,
+  fallback: T[],
+  idPrefix: string
+): T[] {
+  if (!Array.isArray(rawItems)) return fallback;
   const seen = new Set<string>();
-  const result: Tag[] = [];
-  for (const item of rawTags) {
+  const result: T[] = [];
+  for (const item of rawItems) {
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
     const rawLabel =
@@ -70,12 +76,28 @@ function sanitizeTags(rawTags: unknown, fallback: Tag[]): Tag[] {
     const label = rawLabel.trim();
     if (!label) continue;
     const id =
-      typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : makeId('tag');
+      typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : makeId(idPrefix);
     if (seen.has(id)) continue;
     seen.add(id);
-    result.push({ id, label });
+    result.push({ id, label } as T);
   }
   return result;
+}
+
+function sanitizeTags(rawTags: unknown, fallback: Tag[]): Tag[] {
+  return sanitizeNamedList(rawTags, fallback, 'tag');
+}
+
+function sanitizeAccountTeam(raw: unknown, fallback: AccountTeam): AccountTeam {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const record = raw as { ae?: unknown; se?: unknown; csm?: unknown };
+  const read = (field: unknown, current: string): string =>
+    typeof field === 'string' ? field.trim() : current;
+  return {
+    ae: read(record.ae, fallback.ae),
+    se: read(record.se, fallback.se),
+    csm: read(record.csm, fallback.csm),
+  };
 }
 
 function sanitizeTask(raw: unknown): Task | null {
@@ -155,17 +177,6 @@ function sanitizeStage(raw: unknown, validTagIds: Set<string>): Stage | null {
     }
   }
 
-  // POV sub-state is only kept for capabilities whose status is 'pov'.
-  const capabilityPovState: Partial<Record<CapabilityId, PovSubState>> = {};
-  if (obj.capabilityPovState && typeof obj.capabilityPovState === 'object' && !Array.isArray(obj.capabilityPovState)) {
-    for (const [k, v] of Object.entries(obj.capabilityPovState as Record<string, unknown>)) {
-      const sub = normalizePovSubState(v);
-      if (isValidCapability(k) && sub && capabilityStatus[k] === 'pov') {
-        capabilityPovState[k] = sub;
-      }
-    }
-  }
-
   const capabilityCitations: Partial<Record<CapabilityId, string[]>> = {};
   if (
     obj.capabilityCitations &&
@@ -210,8 +221,7 @@ function sanitizeStage(raw: unknown, validTagIds: Set<string>): Stage | null {
     tasks,
     capabilities,
     capabilityStatus: Object.keys(capabilityStatus).length > 0 ? capabilityStatus : undefined,
-    capabilityPovState:
-      Object.keys(capabilityPovState).length > 0 ? capabilityPovState : undefined,
+    capabilityPov: cleanCapabilityPov(obj.capabilityPov),
     capabilityCitations:
       Object.keys(capabilityCitations).length > 0 ? capabilityCitations : undefined,
     toolIds: toolIds && toolIds.length > 0 ? toolIds : undefined,
@@ -247,6 +257,11 @@ export function parseAndSanitizeChatResponse(
   }
 
   const tags = sanitizeTags(rawDiagram.tags, currentDiagram.tags);
+  const people = sanitizeNamedList<Person>(
+    rawDiagram.people,
+    currentDiagram.people,
+    'person'
+  );
   const validTagIds = new Set(tags.map((t) => t.id));
 
   const stages = rawDiagram.stages
@@ -302,12 +317,17 @@ export function parseAndSanitizeChatResponse(
         : currentDiagram.title,
     lede:
       typeof rawDiagram.lede === 'string' ? rawDiagram.lede : currentDiagram.lede,
+    accountTeam: sanitizeAccountTeam(
+      rawDiagram.accountTeam,
+      currentDiagram.accountTeam ?? emptyAccountTeam()
+    ),
     feedbackLoopCaption:
       typeof rawDiagram.feedbackLoopCaption === 'string'
         ? rawDiagram.feedbackLoopCaption
         : currentDiagram.feedbackLoopCaption,
     feedbackLoops,
     tags,
+    people,
     stages,
     options: currentDiagram.options,
   };

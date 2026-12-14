@@ -1,13 +1,12 @@
+import { cleanCapabilityPov, normalizePovProgress } from '../data/capabilityStatus';
 import { CAPABILITY_MAP } from '../data/capabilities';
 import { makeId } from '../data/library';
 import { TOOL_BY_ID } from '../data/tools';
-import { normalizePovSubState } from '../data/povState';
 import {
   CapabilityId,
   CapabilityStatus,
   ContextKind,
   Diagram,
-  PovSubState,
   Stage,
   Task,
 } from '../types';
@@ -54,20 +53,6 @@ function parseStatusMap(raw: unknown): Partial<Record<CapabilityId, CapabilitySt
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (isCapabilityId(k) && typeof v === 'string') out[k] = normalizeStatus(v);
-  }
-  return out;
-}
-
-/** POV sub-state map. Kept only for capabilities whose status is 'pov'. */
-function parsePovStateMap(
-  raw: unknown,
-  statusMap: Partial<Record<CapabilityId, CapabilityStatus>>
-): Partial<Record<CapabilityId, PovSubState>> {
-  const out: Partial<Record<CapabilityId, PovSubState>> = {};
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    const sub = normalizePovSubState(v);
-    if (isCapabilityId(k) && sub && statusMap[k] === 'pov') out[k] = sub;
   }
   return out;
 }
@@ -252,7 +237,6 @@ export function applyPatchOps(current: Diagram, rawOps: unknown[]): Diagram {
         opObj.stages ?? opObj.stage
       );
       const status = opObj.status ? normalizeStatus(opObj.status) : undefined;
-      const povState = normalizePovSubState(opObj.povState);
       const tagIds = ensureTagIds(next, opObj.tags);
 
       for (const idx of indices) {
@@ -266,19 +250,17 @@ export function applyPatchOps(current: Diagram, rawOps: unknown[]): Diagram {
             [capId]: status,
           };
         }
-        // POV sub-state only exists while the capability is POV.
-        const effectiveStatus = stage.capabilityStatus?.[capId];
-        if (effectiveStatus !== 'pov') {
-          if (stage.capabilityPovState?.[capId] !== undefined) {
-            const rest = { ...stage.capabilityPovState };
-            delete rest[capId];
-            stage.capabilityPovState = Object.keys(rest).length > 0 ? rest : undefined;
+        const progress = normalizePovProgress(opObj.progress);
+        if (progress) {
+          stage.capabilityPov = { ...stage.capabilityPov, [capId]: progress };
+          if (!status) {
+            stage.capabilityStatus = {
+              ...stage.capabilityStatus,
+              [capId]: 'pov',
+            };
           }
-        } else if (povState) {
-          stage.capabilityPovState = {
-            ...stage.capabilityPovState,
-            [capId]: povState,
-          };
+        } else if (status === 'pov' && !stage.capabilityPov?.[capId]) {
+          stage.capabilityPov = { ...stage.capabilityPov, [capId]: 'not-started' };
         }
         if (tagIds.length > 0) {
           const existing = stage.capabilityCitations?.[capId] ?? [];
@@ -323,7 +305,6 @@ export function applyPatchOps(current: Diagram, rawOps: unknown[]): Diagram {
           ...(Object.keys(statusMap) as CapabilityId[]),
         ])
       );
-      const povState = parsePovStateMap(opObj.capabilityPovState, statusMap);
       const toolIds = Array.isArray(opObj.toolIds)
         ? Array.from(
             new Set(
@@ -344,7 +325,7 @@ export function applyPatchOps(current: Diagram, rawOps: unknown[]): Diagram {
         tasks: parseTasks(opObj.tasks),
         capabilities,
         capabilityStatus: Object.keys(statusMap).length > 0 ? statusMap : undefined,
-        capabilityPovState: Object.keys(povState).length > 0 ? povState : undefined,
+        capabilityPov: cleanCapabilityPov(opObj.capabilityPov),
         toolIds: toolIds && toolIds.length > 0 ? toolIds : undefined,
         contexts: normalizeContexts(opObj.contexts),
       };

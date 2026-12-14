@@ -1,4 +1,21 @@
-import { PipelineTemplate, StageTemplate, TaskTemplate } from '../types';
+import { AccountTeam, Person, PipelineTemplate, StageTemplate, TaskTemplate, emptyAccountTeam } from '../types';
+
+/** Names offered on a fresh template. The diagram can add and remove its own. */
+export const STARTER_PEOPLE: Person[] = [
+  { id: 'person-engineer', label: 'Engineer' },
+  { id: 'person-qa', label: 'QA' },
+  { id: 'person-sre', label: 'SRE' },
+  { id: 'person-product', label: 'Product' },
+  { id: 'person-platform', label: 'Platform' },
+];
+
+function starterPeople(): Person[] {
+  return STARTER_PEOPLE.map((person) => ({ ...person }));
+}
+
+function blankAccountTeam(): AccountTeam {
+  return emptyAccountTeam();
+}
 
 export function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
@@ -14,6 +31,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
       eyebrow: 'LaunchDarkly',
       title: 'LaunchDarkly and your CI/CD Pipeline',
       lede: 'Five stages, from a pull request to a retired flag, and the LaunchDarkly capability that owns the control each one hides.',
+      accountTeam: blankAccountTeam(),
       feedbackLoopCaption:
         "Auto-cleanup opens a pull request to remove the retired flag. The pipeline's own feedback loop, and the only arrow that runs backwards.",
       feedbackLoops: [
@@ -31,6 +49,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
         { id: 'tag-product', label: 'Product' },
         { id: 'tag-qa', label: 'QA' },
       ],
+      people: starterPeople(),
       options: {
         showPeople: false,
         showCitations: true,
@@ -55,6 +74,22 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
           },
           tasks: [
             {
+              id: 'task-specify',
+              title: 'Specify the change',
+              description: 'Turn the intent into a spec with an agent, before any code is written.',
+              owner: 'Engineer',
+              beneficiary: 'Product',
+              capabilities: ['agent-management'],
+            },
+            {
+              id: 'task-write',
+              title: 'Write code',
+              description: 'Implement the spec with an agent.',
+              owner: 'Engineer',
+              beneficiary: 'Product Team',
+              capabilities: ['agent-management'],
+            },
+            {
               id: 'task-pr',
               title: 'Open pull request',
               description: 'Wrap new behavior behind a feature flag.',
@@ -73,9 +108,25 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
           capabilities: ['feature-management', 'experimentation'],
           tasks: [
             {
+              id: 'task-tests',
+              title: 'Automated tests',
+              description: 'Cover unit, regression, integration, and flag variations.',
+              owner: 'CI Pipeline',
+              beneficiary: 'Engineering',
+              capabilities: ['feature-management'],
+            },
+            {
+              id: 'task-appsec',
+              title: 'AppSec scan',
+              description: 'Scan the change for vulnerabilities before it is promoted.',
+              owner: 'CI Pipeline',
+              beneficiary: 'Security',
+              capabilities: [],
+            },
+            {
               id: 'task-artifact',
               title: 'Build immutable artifact',
-              description: 'Exercise both flag variations in automated tests.',
+              description: 'Package one artifact. Nothing environment-specific inside.',
               owner: 'CI Runner',
               beneficiary: 'QA & Release',
               capabilities: ['feature-management'],
@@ -162,6 +213,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
       eyebrow: 'LaunchDarkly',
       title: 'Agent Management in your CI/CD Pipeline',
       lede: 'From prompt and tool definitions to guarded production evaluations, without redeploying your application.',
+      accountTeam: blankAccountTeam(),
       feedbackLoopCaption:
         'Online evaluations and trace annotations feed back into the next prompt and model iteration.',
       feedbackLoops: [
@@ -178,6 +230,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
         { id: 'tag-product', label: 'Product' },
         { id: 'tag-sre', label: 'SRE / AI Ops' },
       ],
+      people: starterPeople(),
       options: {
         showPeople: true,
         showCitations: true,
@@ -274,6 +327,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
       eyebrow: 'LaunchDarkly',
       title: 'Your Delivery Pipeline',
       lede: 'Add stages, attach tasks, and toggle the LaunchDarkly capabilities that apply to each step.',
+      accountTeam: blankAccountTeam(),
       feedbackLoopCaption:
         'Insights from production feed directly back into the next iteration.',
       feedbackLoops: [],
@@ -281,6 +335,7 @@ export const PIPELINE_TEMPLATES: PipelineTemplate[] = [
         { id: 'tag-eng', label: 'Engineering' },
         { id: 'tag-product', label: 'Product' },
       ],
+      people: starterPeople(),
       options: {
         showPeople: false,
         showCitations: true,
@@ -351,6 +406,22 @@ export const STAGE_TEMPLATES: StageTemplate[] = [
       capabilities: ['feature-management', 'release-autopilot'],
       tasks: [
         {
+          id: 'tpl-specify',
+          title: 'Specify the change',
+          description: 'Turn the intent into a spec with an agent, before any code is written.',
+          owner: 'Engineer',
+          beneficiary: 'Product',
+          capabilities: ['agent-management'],
+        },
+        {
+          id: 'tpl-write',
+          title: 'Write code',
+          description: 'Implement the spec with an agent.',
+          owner: 'Engineer',
+          beneficiary: 'Product Team',
+          capabilities: ['agent-management'],
+        },
+        {
           id: 'tpl-pr',
           title: 'Open pull request',
           description: 'Guard new code path with a flag.',
@@ -373,12 +444,20 @@ export const STAGE_TEMPLATES: StageTemplate[] = [
       capabilities: ['feature-management', 'experimentation'],
       tasks: [
         {
-          id: 'tpl-test',
-          title: 'Run test matrix',
-          description: 'Validate both flag-on and flag-off paths.',
-          owner: 'CI Runner',
-          beneficiary: 'QA',
+          id: 'tpl-tests',
+          title: 'Automated tests',
+          description: 'Cover unit, regression, integration, and flag variations.',
+          owner: 'CI Pipeline',
+          beneficiary: 'Engineering',
           capabilities: ['feature-management'],
+        },
+        {
+          id: 'tpl-appsec',
+          title: 'AppSec scan',
+          description: 'Scan the change for vulnerabilities before it is promoted.',
+          owner: 'CI Pipeline',
+          beneficiary: 'Security',
+          capabilities: [],
         },
       ],
     },
@@ -478,6 +557,54 @@ export const TASK_TEMPLATES: TaskTemplate[] = [
     },
   },
   {
+    id: 'tt-specify',
+    name: 'Specify the change',
+    category: 'Agent Management',
+    task: {
+      title: 'Specify the change',
+      description: 'Turn the intent into a spec with an agent, before any code is written.',
+      owner: 'Engineer',
+      beneficiary: 'Product',
+      capabilities: ['agent-management'],
+    },
+  },
+  {
+    id: 'tt-write-code',
+    name: 'Write code',
+    category: 'Agent Management',
+    task: {
+      title: 'Write code',
+      description: 'Implement the spec with an agent.',
+      owner: 'Engineer',
+      beneficiary: 'Product Team',
+      capabilities: ['agent-management'],
+    },
+  },
+  {
+    id: 'tt-open-pr',
+    name: 'Open pull request',
+    category: 'CI/CD',
+    task: {
+      title: 'Open pull request',
+      description: 'Wrap new behavior behind a feature flag.',
+      owner: 'Engineer',
+      beneficiary: 'Code Reviewers',
+      capabilities: ['feature-management'],
+    },
+  },
+  {
+    id: 'tt-appsec',
+    name: 'AppSec scan',
+    category: 'CI/CD',
+    task: {
+      title: 'AppSec scan',
+      description: 'Scan the change for vulnerabilities before it is promoted.',
+      owner: 'CI Pipeline',
+      beneficiary: 'Security',
+      capabilities: [],
+    },
+  },
+  {
     id: 'tt-flag-wrap',
     name: 'Wrap change in flag',
     category: 'Feature Management',
@@ -491,11 +618,11 @@ export const TASK_TEMPLATES: TaskTemplate[] = [
   },
   {
     id: 'tt-unit-tests',
-    name: 'Run automated tests',
+    name: 'Automated tests',
     category: 'CI/CD',
     task: {
-      title: 'Run automated tests',
-      description: 'Verify unit, integration, and flag-variation coverage.',
+      title: 'Automated tests',
+      description: 'Cover unit, regression, integration, and flag variations.',
       owner: 'CI Pipeline',
       beneficiary: 'Engineering',
       capabilities: [],

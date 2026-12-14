@@ -18,8 +18,8 @@ export type ContextKind = 'user' | 'device';
 
 export type CapabilityStatus = 'current' | 'pov' | 'next' | 'future' | 'out-of-scope';
 
-/** Progress of a capability that is in the POV. Only meaningful when status is 'pov'. */
-export type PovSubState = 'planned' | 'in-progress' | 'completed' | 'incomplete' | 'deferred';
+/** Extra classifier for a POV. There is no Failed. */
+export type PovProgress = 'not-started' | 'in-progress' | 'completed' | 'stalled';
 
 export interface CapabilityDef {
   id: CapabilityId;
@@ -30,6 +30,12 @@ export interface CapabilityDef {
 }
 
 export interface Tag {
+  id: string;
+  label: string;
+}
+
+/** A name offered in Owner and User / Beneficiary. The field stores the text, not this id. */
+export interface Person {
   id: string;
   label: string;
 }
@@ -65,14 +71,39 @@ export interface Stage {
   tasks: Task[];
   capabilities: CapabilityId[];
   capabilityStatus?: Partial<Record<CapabilityId, CapabilityStatus>>;
-  /** POV progress per capability. Kept only while that capability's status is 'pov'. */
-  capabilityPovState?: Partial<Record<CapabilityId, PovSubState>>;
+  /** Set only while a capability is a POV. Missing means Not Started. */
+  capabilityPov?: Partial<Record<CapabilityId, PovProgress>>;
   capabilityCitations?: Partial<Record<CapabilityId, string[]>>;
   /** Tool marks drawn in a row at the bottom of the stage. Catalog ids. */
   toolIds?: string[];
   /** LaunchDarkly targeting context kinds evaluated or managed in this stage. */
   contexts?: ContextKind[];
   gateAfter?: StageGate | null;
+}
+
+/** One primary person for each account role. Empty means the role is not on the slide. */
+export interface AccountTeam {
+  ae: string;
+  se: string;
+  csm: string;
+}
+
+export function emptyAccountTeam(): AccountTeam {
+  return { ae: '', se: '', csm: '' };
+}
+
+const ACCOUNT_ROLE_LABELS = [
+  { id: 'ae', label: 'AE' },
+  { id: 'se', label: 'SE' },
+  { id: 'csm', label: 'CSM' },
+] as const satisfies readonly { id: keyof AccountTeam; label: string }[];
+
+/** Roles that have a name. Blank roles stay off the slide. */
+export function visibleAccountTeam(team: AccountTeam): { label: string; name: string }[] {
+  return ACCOUNT_ROLE_LABELS.flatMap((role) => {
+    const name = team[role.id].trim();
+    return name ? [{ label: role.label, name }] : [];
+  });
 }
 
 export interface DiagramOptions {
@@ -94,9 +125,13 @@ export interface Diagram {
   logoFile?: string;
   title: string;
   lede: string;
+  /** AE, SE, and CSM. Shown at the lower right of the title when Key people is on. */
+  accountTeam: AccountTeam;
   feedbackLoopCaption: string;
   feedbackLoops: FeedbackLoop[];
   tags: Tag[];
+  /** Names suggested for Owner and User / Beneficiary. */
+  people: Person[];
   stages: Stage[];
   options: DiagramOptions;
 }

@@ -1,0 +1,24 @@
+debarpan-bose-chowdhury/CI-CD
+https://github.com/debarpan-bose-chowdhury/CI-CD
+License: none published. The workflow files were not copied.
+Commit: 823819339ca67a83260e8287f4e174754cbf4367 (main)
+Retrieved: 2026-12-12
+PROMPT is the chat sample for this shape.
+
+The pipeline is split across .github/workflows/. main-pipeline.yml calls the others. It was not fetched.
+
+.github/workflows/main-pipeline.yml
+.github/workflows/ci.yml
+.github/workflows/docker-build-push.yml
+.github/workflows/deploy-staging.yml
+.github/workflows/dast-smoke.yml
+.github/workflows/deploy-production.yml
+.github/workflows/continuous-monitoring.yml
+.github/workflows/version-bump.yml
+.github/workflows/release-tag.yml
+.github/workflows/image-periodic-scan.yml
+.github/workflows/build.yml
+.github/workflows/codeql.yml
+.github/workflows/template-validation.yml
+
+Shape, from the public main pipeline: CI (build and test), image build, staging deploy, DAST, a manual approval gate, production deploy, then separate workflows for monitor, version, release, and a periodic image scan.

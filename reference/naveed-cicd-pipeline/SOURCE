@@ -1,0 +1,11 @@
+naveed-gung/cicd-pipeline
+https://github.com/naveed-gung/cicd-pipeline
+License: none published. The workflow file was not copied.
+Commit: e66f9584e6a1eb9b85504943988b2bdd233594ec (main)
+Retrieved: 2026-12-12
+PROMPT is the chat sample for this shape.
+
+.github/workflows/ci-cd-pipeline.yml
+  https://github.com/naveed-gung/cicd-pipeline/blob/e66f9584e6a1eb9b85504943988b2bdd233594ec/.github/workflows/ci-cd-pipeline.yml
+  Jobs, in pipeline order: code-quality, security-scan, unit-tests, build-docker, integration-tests, performance-tests, deploy-staging, deploy-production.
+  Monitoring is CloudWatch after the pipeline, not a job inside it.

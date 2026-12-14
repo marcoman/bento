@@ -1,4 +1,11 @@
 import { Diagram } from '../types';
+import {
+  BEDROCK_MODELS,
+  type BedrockModel,
+  bedrockModelId,
+  bedrockPickerValue,
+  stripThinking,
+} from './bedrockCatalog';
 import { buildSystemPrompt, buildTurnContext } from './prompt';
 import { parseAndSanitizeChatResponse } from './sanitize';
 
@@ -72,11 +79,50 @@ interface OllamaChatResponse {
   load_duration?: number; // nanoseconds
 }
 
+export interface ChatModelChoice {
+  /** Value stored in the picker. Ollama uses the model name. Bedrock uses a bedrock: prefix. */
+  id: string;
+  label: string;
+}
+
 /**
- * Local Ollama provider via Vite dev proxy (/api/ollama -> http://127.0.0.1:11434).
- *
- * TODO: Add AWS Bedrock provider (Converse API via a small backend /api/bedrock/chat route)
- * implementing this same ChatProvider interface so switching models requires zero UI changes.
+ * Ollama models, then the curated Bedrock list when the dev server has AWS credentials.
+ * Either side can be missing. The caller only needs a non-empty list.
+ */
+export async function listChatModels(): Promise<ChatModelChoice[]> {
+  const choices: ChatModelChoice[] = [];
+
+  try {
+    const local = await ollamaProvider.listModels();
+    for (const name of local) {
+      choices.push({ id: name, label: `${ollamaProvider.name}: ${name}` });
+    }
+  } catch {
+    // Ollama is optional. Bedrock can still answer.
+  }
+
+  try {
+    const res = await fetch('/api/bedrock/models');
+    if (res.ok) {
+      const data = (await res.json()) as { models?: BedrockModel[] };
+      for (const model of data.models ?? []) {
+        if (!BEDROCK_MODELS.some((known) => known.id === model.id)) continue;
+        choices.push({
+          id: bedrockPickerValue(model.id),
+          label: `Bedrock: ${model.label}`,
+        });
+      }
+    }
+  } catch {
+    // Dev server has no AWS credentials, or this isn't the Vite server.
+  }
+
+  return choices;
+}
+
+/**
+ * Local Ollama via the Vite proxy, and a curated Bedrock list via /api/bedrock/chat.
+ * The browser never sees AWS credentials. The dev server reads them from the environment.
  */
 export const ollamaProvider: ChatProvider = {
   name: 'Ollama (Local)',
@@ -133,57 +179,107 @@ export const ollamaProvider: ChatProvider = {
 
     const promptChars = messages.reduce((sum, m) => sum + m.content.length, 0);
     const startedAt = performance.now();
+    const bedrockId = bedrockModelId(model);
+    const providerName = bedrockId ? 'Bedrock' : this.name;
 
     console.info(
-      `[bento:llm] START provider="${this.name}" model="${model}" promptChars=${promptChars}`
+      `[bento:llm] START provider="${providerName}" model="${model}" promptChars=${promptChars}`
     );
 
     try {
-      const res = await fetch('/api/ollama/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages,
-          format: 'json',
-          stream: false,
-          options: {
-            temperature: 0.2,
-          },
-        }),
-      });
+      let rawContent = '';
+      let tokensIn: number | undefined;
+      let tokensOut: number | undefined;
+      let tokensPerSec: number | undefined;
+      let loadMs: number | undefined;
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw new Error(
-          `Ollama error (${res.status}): ${errText || 'Check that Ollama is running and the model is pulled.'}`
-        );
+      if (bedrockId) {
+        const res = await fetch('/api/bedrock/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            modelId: bedrockId,
+            system: messages.find((entry) => entry.role === 'system')?.content ?? '',
+            messages: messages
+              .filter((entry) => entry.role !== 'system')
+              .map((entry) => ({ role: entry.role, content: entry.content })),
+          }),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          let message = errText;
+          try {
+            const parsed = JSON.parse(errText) as { error?: string };
+            if (parsed.error) message = parsed.error;
+          } catch {
+            // The server sent plain text.
+          }
+          throw new Error(message || `Bedrock error (${res.status}).`);
+        }
+        const data = (await res.json()) as {
+          text?: string;
+          inputTokens?: number;
+          outputTokens?: number;
+        };
+        rawContent = stripThinking(data.text ?? '');
+        tokensIn = data.inputTokens;
+        tokensOut = data.outputTokens;
+      } else {
+        const res = await fetch('/api/ollama/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            messages,
+            format: 'json',
+            stream: false,
+            options: {
+              temperature: 0.2,
+            },
+          }),
+        });
+
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(
+            `Ollama error (${res.status}): ${errText || 'Check that Ollama is running and the model is pulled.'}`
+          );
+        }
+
+        const data = (await res.json()) as OllamaChatResponse;
+        rawContent = data.message?.content ?? '';
+        loadMs =
+          typeof data.load_duration === 'number'
+            ? Math.round(data.load_duration / 1e6)
+            : undefined;
+        tokensIn = data.prompt_eval_count;
+        tokensOut = data.eval_count;
+        tokensPerSec =
+          typeof tokensOut === 'number' &&
+          typeof data.eval_duration === 'number' &&
+          data.eval_duration > 0
+            ? Math.round((tokensOut / (data.eval_duration / 1e9)) * 10) / 10
+            : undefined;
       }
 
-      const data = (await res.json()) as OllamaChatResponse;
-      const rawContent = data.message?.content ?? '';
       if (!rawContent) {
-        throw new Error('Ollama returned an empty response.');
+        throw new Error(`${providerName} returned an empty response.`);
       }
 
       const parsed = parseAndSanitizeChatResponse(rawContent, currentDiagram);
       const totalMs = Math.round(performance.now() - startedAt);
-      const loadMs =
-        typeof data.load_duration === 'number'
-          ? Math.round(data.load_duration / 1e6)
-          : undefined;
-      const tokensIn = data.prompt_eval_count;
-      const tokensOut = data.eval_count;
-      const tokensPerSec =
+      if (
+        tokensPerSec === undefined &&
         typeof tokensOut === 'number' &&
-        typeof data.eval_duration === 'number' &&
-        data.eval_duration > 0
-          ? Math.round((tokensOut / (data.eval_duration / 1e9)) * 10) / 10
-          : undefined;
+        tokensOut > 0 &&
+        totalMs > 0
+      ) {
+        tokensPerSec = Math.round((tokensOut / (totalMs / 1000)) * 10) / 10;
+      }
 
       const metrics: LlmCallMetrics = {
         timestamp: new Date().toISOString(),
-        provider: this.name,
+        provider: providerName,
         model,
         status: 'ok',
         totalMs,
@@ -218,7 +314,7 @@ export const ollamaProvider: ChatProvider = {
       const errorMessage = err instanceof Error ? err.message : String(err);
       const metrics: LlmCallMetrics = {
         timestamp: new Date().toISOString(),
-        provider: this.name,
+        provider: providerName,
         model,
         status: 'error',
         totalMs,

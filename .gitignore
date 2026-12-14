@@ -18,6 +18,9 @@ pnpm-debug.log*
 .env.*
 !.env.example
 
+# Local drawer layout. Not part of a diagram.
+.bento/
+
 # OS & editor
 .DS_Store
 Thumbs.db

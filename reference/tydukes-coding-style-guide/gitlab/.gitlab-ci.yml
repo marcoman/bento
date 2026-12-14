@@ -1,0 +1,408 @@
+## .gitlab-ci.yml
+variables:
+  NODE_VERSION: "20"
+  PYTHON_VERSION: "3.11"
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: "/certs"
+  FF_USE_FASTZIP: "true"
+  ARTIFACT_COMPRESSION_LEVEL: "fast"
+  CACHE_COMPRESSION_LEVEL: "fast"
+
+stages:
+  - validate
+  - test
+  - build
+  - security
+  - deploy-staging
+  - smoke-test
+  - deploy-production
+  - monitor
+
+## ====================
+## VALIDATION STAGE
+## ====================
+lint:frontend:
+  stage: validate
+  image: node:${NODE_VERSION}-alpine
+  cache:
+    key:
+      files:
+        - frontend/package-lock.json
+    paths:
+      - frontend/node_modules/
+  script:
+    - cd frontend
+    - npm ci
+    - npm run lint
+    - npm run format:check
+    - npm run type-check
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - frontend/**/*
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+lint:backend:
+  stage: validate
+  image: python:${PYTHON_VERSION}-slim
+  cache:
+    key:
+      files:
+        - backend/requirements.txt
+    paths:
+      - .cache/pip/
+  before_script:
+    - pip install --cache-dir .cache/pip black flake8 mypy pylint
+    - cd backend
+    - pip install --cache-dir ../.cache/pip -r requirements.txt
+  script:
+    - black --check .
+    - flake8 .
+    - mypy . --ignore-missing-imports
+    - pylint **/*.py
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - backend/**/*
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+## ====================
+## TEST STAGE
+## ====================
+test:frontend:
+  stage: test
+  image: node:${NODE_VERSION}-alpine
+  needs: ["lint:frontend"]
+  cache:
+    key:
+      files:
+        - frontend/package-lock.json
+    paths:
+      - frontend/node_modules/
+  script:
+    - cd frontend
+    - npm ci
+    - npm run test:unit -- --coverage
+    - npm run test:integration
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: frontend/coverage/cobertura-coverage.xml
+    paths:
+      - frontend/coverage/
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - frontend/**/*
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+test:backend:
+  stage: test
+  image: python:${PYTHON_VERSION}-slim
+  needs: ["lint:backend"]
+  services:
+    - postgres:15-alpine
+    - redis:7-alpine
+  variables:
+    POSTGRES_DB: testdb
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: postgres
+    POSTGRES_HOST_AUTH_METHOD: trust
+    DATABASE_URL: postgresql://postgres:postgres@postgres:5432/testdb
+    REDIS_URL: redis://redis:6379/0
+  cache:
+    key:
+      files:
+        - backend/requirements.txt
+    paths:
+      - .cache/pip/
+  before_script:
+    - pip install --cache-dir .cache/pip pytest pytest-cov pytest-asyncio
+    - cd backend
+    - pip install --cache-dir ../.cache/pip -r requirements.txt
+  script:
+    - pytest tests/unit -v --cov --cov-report=xml --cov-report=term
+    - pytest tests/integration -v
+  coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: backend/coverage.xml
+    paths:
+      - backend/htmlcov/
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - backend/**/*
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+## ====================
+## BUILD STAGE
+## ====================
+build:frontend:
+  stage: build
+  image: node:${NODE_VERSION}-alpine
+  needs: ["test:frontend"]
+  cache:
+    key:
+      files:
+        - frontend/package-lock.json
+    paths:
+      - frontend/node_modules/
+  script:
+    - cd frontend
+    - npm ci
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/dist/
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - frontend/**/*
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+build:backend:image:
+  stage: build
+  image: docker:24-dind
+  needs: ["test:backend"]
+  services:
+    - docker:24-dind
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
+  script:
+    - cd backend
+    - docker build
+        --build-arg BUILDKIT_INLINE_CACHE=1
+        --cache-from $CI_REGISTRY_IMAGE/backend:latest
+        --tag $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA
+        --tag $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_REF_SLUG
+        --tag $CI_REGISTRY_IMAGE/backend:latest
+        .
+    - docker push $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA
+    - docker push $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_REF_SLUG
+    - docker push $CI_REGISTRY_IMAGE/backend:latest
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - backend/**/*
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+## ====================
+## SECURITY STAGE
+## ====================
+sast:
+  stage: security
+  needs: []
+  allow_failure: true
+
+dependency_scanning:
+  stage: security
+  needs: []
+  allow_failure: true
+
+container_scanning:
+  stage: security
+  needs: ["build:backend:image"]
+  allow_failure: true
+  variables:
+    CI_APPLICATION_REPOSITORY: $CI_REGISTRY_IMAGE/backend
+    CI_APPLICATION_TAG: $CI_COMMIT_SHA
+
+secret_detection:
+  stage: security
+  needs: []
+  allow_failure: true
+
+## ====================
+## DEPLOY TO STAGING
+## ====================
+deploy:staging:frontend:
+  stage: deploy-staging
+  image: registry.gitlab.com/gitlab-org/cloud-deploy/aws-base:latest
+  needs: ["build:frontend"]
+  environment:
+    name: staging
+    url: https://staging.example.com
+    on_stop: stop:staging
+  before_script:
+    - aws --version
+  script:
+    - aws s3 sync frontend/dist s3://$S3_BUCKET_STAGING --delete --cache-control "public, max-age=31536000"
+    - aws cloudfront create-invalidation --distribution-id $CLOUDFRONT_DIST_ID_STAGING --paths "/*"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+deploy:staging:backend:
+  stage: deploy-staging
+  image: registry.gitlab.com/gitlab-org/cloud-deploy/aws-base:latest
+  needs: ["build:backend:image", "container_scanning"]
+  environment:
+    name: staging
+    url: https://staging.example.com
+  script:
+    - aws ecs update-service
+        --cluster staging-cluster
+        --service backend-service
+        --force-new-deployment
+        --task-definition backend-task:$CI_COMMIT_SHA
+    - aws ecs wait services-stable
+        --cluster staging-cluster
+        --services backend-service
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+## ====================
+## SMOKE TESTS
+## ====================
+smoke-test:staging:
+  stage: smoke-test
+  image: postman/newman:alpine
+  needs: ["deploy:staging:frontend", "deploy:staging:backend"]
+  script:
+    - newman run tests/postman/smoke-tests.json
+        --env-var "baseUrl=https://staging.example.com/api"
+        --bail
+        --reporters cli,json
+        --reporter-json-export newman-results.json
+  artifacts:
+    when: always
+    reports:
+      junit: newman-results.json
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+## ====================
+## DEPLOY TO PRODUCTION
+## ====================
+deploy:production:frontend:
+  stage: deploy-production
+  image: registry.gitlab.com/gitlab-org/cloud-deploy/aws-base:latest
+  needs: ["smoke-test:staging"]
+  environment:
+    name: production
+    url: https://example.com
+    on_stop: rollback:production
+  before_script:
+    - aws --version
+  script:
+    - aws s3 sync frontend/dist s3://$S3_BUCKET_PRODUCTION --delete --cache-control "public, max-age=31536000"
+    - aws cloudfront create-invalidation --distribution-id $CLOUDFRONT_DIST_ID_PRODUCTION --paths "/*"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  resource_group: production
+
+deploy:production:backend:
+  stage: deploy-production
+  image: registry.gitlab.com/gitlab-org/cloud-deploy/aws-base:latest
+  needs: ["smoke-test:staging"]
+  environment:
+    name: production
+    url: https://example.com
+  script:
+    # Blue-green deployment
+    - |
+      # Deploy to green environment
+      aws ecs update-service \
+        --cluster production-cluster \
+        --service backend-service-green \
+        --task-definition backend-task:$CI_COMMIT_SHA \
+        --force-new-deployment
+
+      # Wait for green to be stable
+      aws ecs wait services-stable \
+        --cluster production-cluster \
+        --services backend-service-green
+
+      # Health check green environment
+      curl -f https://green.example.com/health || exit 1
+
+      # Switch traffic to green
+      aws elbv2 modify-listener \
+        --listener-arn $LISTENER_ARN \
+        --default-actions Type=forward,TargetGroupArn=$TARGET_GROUP_GREEN_ARN
+
+      # Wait for blue to drain
+      sleep 60
+
+      # Update blue to new version (for next deployment)
+      aws ecs update-service \
+        --cluster production-cluster \
+        --service backend-service-blue \
+        --task-definition backend-task:$CI_COMMIT_SHA \
+        --force-new-deployment
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  resource_group: production
+
+## ====================
+## MONITORING
+## ====================
+performance-test:production:
+  stage: monitor
+  image: grafana/k6:latest
+  needs: ["deploy:production:backend"]
+  script:
+    - k6 run --out json=results.json tests/performance/load.js
+  artifacts:
+    paths:
+      - results.json
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  allow_failure: true
+
+## ====================
+## ROLLBACK
+## ====================
+rollback:production:
+  stage: deploy-production
+  image: registry.gitlab.com/gitlab-org/cloud-deploy/aws-base:latest
+  environment:
+    name: production
+    action: stop
+  script:
+    - |
+      # Switch traffic back to blue
+      aws elbv2 modify-listener \
+        --listener-arn $LISTENER_ARN \
+        --default-actions Type=forward,TargetGroupArn=$TARGET_GROUP_BLUE_ARN
+
+      echo "Rolled back to previous production version"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+
+stop:staging:
+  stage: deploy-staging
+  image: registry.gitlab.com/gitlab-org/cloud-deploy/aws-base:latest
+  environment:
+    name: staging
+    action: stop
+  script:
+    - echo "Stopping staging environment"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+
+## ====================
+## TEMPLATES
+## ====================
+include:
+  - template: Security/SAST.gitlab-ci.yml
+  - template: Security/Dependency-Scanning.gitlab-ci.yml
+  - template: Security/Container-Scanning.gitlab-ci.yml
+  - template: Security/Secret-Detection.gitlab-ci.yml
