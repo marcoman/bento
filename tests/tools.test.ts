@@ -10,7 +10,7 @@ const ICONS = path.resolve('reference/icons');
 
 describe('tool catalog', () => {
   it('has a file for each mark', () => {
-    expect(TOOLS).toHaveLength(58);
+    expect(TOOLS).toHaveLength(59);
     for (const tool of TOOLS) {
       if (tool.file.endsWith('.png')) {
         const file = path.resolve('public/icons', tool.file);
@@ -94,6 +94,7 @@ describe('matchToolIds', () => {
     expect(matchToolIds(['in flux'])).toEqual([]);
     expect(matchToolIds(['composer install'])).toEqual(['php']);
     expect(matchToolIds(['slack notify'])).toEqual(['slack']);
+    expect(matchToolIds(['jira issue KEY-1'])).toEqual(['jira']);
     expect(matchToolIds(['uses: launchdarkly/find-code-refs@v2'])).toEqual(['launchdarkly']);
     expect(matchToolIds(['ld config'])).toEqual([]);
   });

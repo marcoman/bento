@@ -103,6 +103,18 @@ alias bedrock-login='source ~/code/bento/scripts/aws-bedrock-env.zsh --login'
 
 - **Node + TypeScript** (single language across the app, interactive canvas, drag-to-reorder, and SVG export in the browser).
 
+## Versioning
+
+The **About** drawer tab shows the product version as a **short git SHA** baked in at `npm run dev` / `npm run build` (plus `-dirty` if the working tree had uncommitted changes). The last 10 commit subjects are embedded the same way for a scrollable changelog.
+
+When you are ready for major/minor/patch releases:
+
+1. Use `npm version <patch|minor|major>` so `package.json` `version` is the source of truth.
+2. Show that semver string as the primary Version in About; keep the git SHA as build metadata beside it.
+3. Prefer conventional commit prefixes (`feat:`, `fix:`, `doc:` / `docs:`) so the About history stays readable.
+
+Until that migration, do not treat `package.json` `version` as the user-facing release number.
+
 ## Reference assets
 
 `reference/feature-management/` contains the target visual style (`index.html` and its icon PNGs: `bot.png`, `chart.png`, `flag.png`, `flask.png`, `osmo.png`, `people.png`). Future reference families (e.g., `reference/agent-management/`) will live alongside it as siblings. See `DESIGN.md` for the design tokens, layout principles, and initial data model.

@@ -20,4 +20,44 @@
 - [ ] Evaluate what we require to run as a local service on Linux (`systemctl` / user service).
 - [ ] Consider running as a local service on macOS (`launchd` / `launchctl`), analogous to Linux systemd.
 - [ ] Add an MCP integration from the application into Glean so bento can pull account/POV context directly and eliminate today’s cut-and-paste workflow.
-- [ ] Create `build-and-deploy.sh` scripts to package the solution into the respective service layout (`systemctl` on Linux, `launchd` on macOS). Very likely a user service.
+- [ ] Create `build-and-deploy.sh` scripts to package the solution into the respective service layout (`systemctl` on Linux, `launchd` on macOS). Very likely a user service. See **Product direction** (local service → container → cloud).
+- [ ] Migrate About versioning from git SHA to npm semver (`npm version`); show `package.json` version as primary and keep SHA as build metadata. See README “Versioning”.
+
+## Product direction
+
+North star: a cloud-hosted multi-user service. Near-term work should head that way—local user services and containers are stepping stones, not a different product. Prefer a configurable data directory, port, and env secrets over hard-coded host paths in app code.
+
+### Multi-user and login
+
+- [ ] **Multi-user phase 1 (independent work).** Same bento instance serves two or more people. Each user has their own identity, diagrams, and prefs. Primary mode is independent work—not live co-editing.
+  - Define what “user” means in storage (home under the server data dir).
+  - Isolate diagram lists, Recents, and chat model prefs per user.
+- [ ] **Login (local) as the phase-1 gate.** Session/login so the shared app can tell users apart before any IdP.
+  - Local username/password and/or invite codes.
+  - Persist sessions sensibly for a local or cloud-hosted service.
+  - Do not block phase 1 on Google/Okta.
+- [ ] **Authentication (aspirational).** After local login works, add Google and/or Okta (or similar) as the production IdP path.
+- [ ] **Multi-user phase 2 (shared diagram).** Later: two people on one diagram with separate views (selection, drawer, zoom). Depends on phase 1 identity and server-backed storage. Defer protocol/conflict design until phase 1 is real.
+
+### Chrome (menus, then toolbar)
+
+- [ ] **Menu system pass 1 (traditional menus).** Replace the ad-hoc topbar Load / Clear cluster with a normal menu bar (e.g. File / View / Help).
+  - File: Open, Recents, Import, Save, Clear Canvas (and related).
+  - Help: move **About** out of the inspector drawer into the menu.
+  - Validate this with real use before adding an icon toolbar.
+- [ ] **Icon toolbar pass 2.** After menus validate, add an icon toolbar with tooltips and/or short labels for primary actions (open, save, import, clear, panel, etc.).
+
+### Workspace and storage
+
+- [ ] **Server-backed workspace.** Treat the server as system of record—not browser downloads.
+  - Configurable root (e.g. `BENTO_DATA_DIR`, default like `/opt/bento/data` on a service host).
+  - Per-user (or per-account) diagram store and a Load/Recents list from that store.
+  - Local folders / Save JSON remain a bridge or export path, not the long-term workspace model.
+  - Related: existing “project browser” and “remember file name after save” items under **Open**.
+
+### Deploy ladder (local → container → cloud)
+
+- [ ] **Local user service.** Run bento under `launchctl` (macOS) and `systemctl --user` (Linux) with a portable config surface (data dir, port, env for Anthropic/Bedrock keys). Aligns with existing Linux/macOS service evaluate items under **Open**.
+- [ ] **Containerize the same runtime.** Image + volume for the data dir + health/port; no macOS-only assumptions in the app.
+- [ ] **Cloud-deployed instance (long-term).** Cluster or cloud VM/service; build-and-deploy scripts evolve from user-service units to container/cloud artifacts. Related: existing cloud LLM keys evaluation and `build-and-deploy.sh` items under **Open**.
+- [ ] **Path check.** New features should not fight this ladder (e.g. do not require a browser-only filesystem for core save/load once server storage exists).

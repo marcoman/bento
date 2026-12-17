@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AboutPanel } from './components/AboutPanel';
 import { ChatPanel } from './components/ChatPanel';
 import { DiagramCanvas } from './components/DiagramCanvas';
 import { DrawerSection } from './components/DrawerSection';
@@ -762,14 +763,16 @@ export function App() {
           >
             Export HTML
           </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setDrawerOpen((prev) => !prev)}
-            title={drawerOpen ? 'Collapse inspector drawer' : 'Expand inspector drawer'}
-          >
-            {drawerOpen ? 'Hide Panel »' : '« Show Panel'}
-          </button>
+          {!drawerOpen && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setDrawerOpen(true)}
+              title="Expand inspector drawer"
+            >
+              Show Panel
+            </button>
+          )}
         </div>
       </header>
 
@@ -933,6 +936,21 @@ export function App() {
               onClick={() => setInspectorTab('chat')}
             >
               Chat
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${inspectorTab === 'about' ? 'is-active' : ''}`}
+              onClick={() => setInspectorTab('about')}
+            >
+              About
+            </button>
+            <button
+              type="button"
+              className="tab-btn drawer-hide-btn"
+              onClick={() => setDrawerOpen(false)}
+              title="Collapse inspector drawer"
+            >
+              Hide
             </button>
           </div>
 
@@ -1927,6 +1945,8 @@ export function App() {
                 onNotify={notify}
               />
             )}
+
+            {inspectorTab === 'about' && <AboutPanel />}
           </div>
         </aside>
         )}

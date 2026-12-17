@@ -70,6 +70,7 @@ export const TOOLS: readonly ToolDef[] = [
   { id: 'kafka', name: 'Kafka', file: 'kafka.svg' },
   { id: 'postgres', name: 'Postgres', file: 'postgres.svg' },
   { id: 'optimizely', name: 'Optimizely', file: 'optimizely.svg' },
+  { id: 'jira', name: 'Jira', file: 'jira.svg' },
   { id: 'slack', name: 'Slack', file: 'slack.svg' },
 ];
 
@@ -140,6 +141,7 @@ const SIGNALS: readonly ToolSignal[] = [
   { id: 'kafka', pattern: /\bkafka\b/i },
   { id: 'postgres', pattern: /\b(postgres(?:ql)?|psql)\b/i },
   { id: 'optimizely', pattern: /\boptimizely\b/i },
+  { id: 'jira', pattern: /\bjira\b/i },
   { id: 'slack', pattern: /\bslack\b/i },
 ];
 

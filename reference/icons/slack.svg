@@ -1,5 +1,8 @@
 <svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
   <title>Slack</title>
-  <rect width="24" height="24" rx="5" fill="#4A154B"/>
-  <path d="M6.4 7.1h11.2a1.7 1.7 0 0 1 1.7 1.7v5.1a1.7 1.7 0 0 1-1.7 1.7H11l-3.3 2.7v-2.7H6.4a1.7 1.7 0 0 1-1.7-1.7V8.8a1.7 1.7 0 0 1 1.7-1.7Z" fill="#FFFFFF"/>
+  <!-- Geometric hash in Slack brand colors. Not the official trademark artwork. -->
+  <path fill="#36C5F0" d="M6.2 14.4a2 2 0 1 1-2-2h2v2Zm1 0a2 2 0 1 1 4 0v5a2 2 0 1 1-4 0v-5Z"/>
+  <path fill="#2EB67D" d="M9.6 6.2a2 2 0 1 1 2-2v2h-2Zm0 1a2 2 0 1 1 0 4h-5a2 2 0 1 1 0-4h5Z"/>
+  <path fill="#ECB22E" d="M17.8 9.6a2 2 0 1 1 2 2h-2v-2Zm-1 0a2 2 0 1 1-4 0v-5a2 2 0 1 1 4 0v5Z"/>
+  <path fill="#E01E5A" d="M14.4 17.8a2 2 0 1 1-2 2v-2h2Zm0-1a2 2 0 1 1 0-4h5a2 2 0 1 1 0 4h-5Z"/>
 </svg>

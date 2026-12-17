@@ -7,8 +7,8 @@ describe('stage click and the inspector tab', () => {
     expect(inspectorTabAfterStageSelect('stage')).toBe('stage');
   });
 
-  it('stays on Library and Chat', () => {
-    const staying: InspectorTab[] = ['library', 'chat'];
+  it('stays on Library, Chat, and About', () => {
+    const staying: InspectorTab[] = ['library', 'chat', 'about'];
     for (const tab of staying) {
       expect(inspectorTabAfterStageSelect(tab)).toBe(tab);
     }

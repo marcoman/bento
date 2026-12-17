@@ -6,6 +6,9 @@ dist/
 build/
 .vite/
 
+# Build-time About metadata (Vite rewrites on dev/build)
+src/generated/
+
 # Logs
 logs/
 *.log

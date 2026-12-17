@@ -9,6 +9,26 @@ import react from '@vitejs/plugin-react';
 import { ANTHROPIC_MODELS } from './src/chat/anthropicCatalog';
 import { BEDROCK_MODELS } from './src/chat/bedrockCatalog';
 import { parseUiState, serializeUiState } from './src/ui/panels';
+import { writeAboutMeta } from './scripts/aboutMeta.mjs';
+
+const aboutFallback = JSON.parse(
+  fs.readFileSync(path.resolve('src/data/about.fallback.json'), 'utf8')
+) as {
+  commit: string;
+  dirty: boolean;
+  commits: { hash: string; date: string; subject: string }[];
+};
+const aboutMeta = writeAboutMeta(aboutFallback);
+
+/** Bake About commit metadata into the client bundle and refresh generated JSON. */
+function aboutInfo(): Plugin {
+  return {
+    name: 'bento-about',
+    buildStart() {
+      writeAboutMeta(aboutFallback);
+    },
+  };
+}
 
 /** Serve reference/icons from this repo, in dev and in the built app. */
 function referenceIcons(): Plugin {
@@ -406,8 +426,12 @@ function anthropicChat(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    __BENTO_ABOUT__: JSON.stringify(aboutMeta),
+  },
   plugins: [
     react(),
+    aboutInfo(),
     referenceIcons(),
     uiStateFile(),
     llmPerfLogger(),

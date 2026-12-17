@@ -1,0 +1,56 @@
+{
+  "commit": "5465e93",
+  "dirty": false,
+  "commits": [
+    {
+      "hash": "5465e93",
+      "date": "2026-12-14",
+      "subject": "feat: revise the file-open menu options.  We elimated buttons and now have a file menu.  This includes a MRU list. doc: revised TODO list.  This is now separate managed from the README."
+    },
+    {
+      "hash": "a9e55ca",
+      "date": "2026-12-14",
+      "subject": "docs: update readme so first time users know what to do with npm, aws, and anthropic keys.  Keys are never stored, only read from the env.  sso login aware. feat: add aws bedrock support for two models."
+    },
+    {
+      "hash": "4d620be",
+      "date": "2026-12-14",
+      "subject": "Merge origin/main into local tool catalog work."
+    },
+    {
+      "hash": "c759bdd",
+      "date": "2026-12-14",
+      "subject": "feat: add new tool types for recent feedback."
+    },
+    {
+      "hash": "05640d8",
+      "date": "2026-12-13",
+      "subject": "feat: persist UI when we are adding by libary. feat: add new standard tasks."
+    },
+    {
+      "hash": "bde4d43",
+      "date": "2026-12-12",
+      "subject": "feat: add reference prompts from open-source projects. feat: add AWS bedrock catalog.  Requires AWS credentials to be entered as environment variables."
+    },
+    {
+      "hash": "a2efd59",
+      "date": "2026-12-12",
+      "subject": "feat: add about 20 icons for common CI/CD and devops tools."
+    },
+    {
+      "hash": "340fc3a",
+      "date": "2026-12-12",
+      "subject": "feat: Enhance POV to reflect status. feat: update color scheme for task to better identify them. feat: include AE+SE+CSM as key people for a customer."
+    },
+    {
+      "hash": "f3acee8",
+      "date": "2026-12-12",
+      "subject": "feat: Add UI enhancements to minimize screen scrolling.  This includes auto-collapse. feat: Add suport to define people in a list for faster and easier reuse. feat: Revise drawer and feedback to more effectively handle user input."
+    },
+    {
+      "hash": "edbfe6a",
+      "date": "2026-12-11",
+      "subject": "doc: update README.md for the next person to run the project.  Includes prerequisites. feat: enable LLM chat interface to specify the UI.  Requires a working LLM model, starting with ollama."
+    }
+  ]
+}

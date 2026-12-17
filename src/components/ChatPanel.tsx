@@ -4,6 +4,7 @@ import { ChatMessage, listChatModels, ollamaProvider, type ChatModelChoice } fro
 import { makeId } from '../data/library';
 import { SAMPLE_PROMPTS } from '../data/samplePrompts';
 import { Diagram } from '../types';
+import { resolveChatModel, writePreferredChatModel } from '../ui/chatPrefs';
 
 interface ChatPanelProps {
   diagram: Diagram;
@@ -52,9 +53,13 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     try {
       const list = await listChatModels();
       setModels(list);
-      if (list.length > 0 && !list.some((choice) => choice.id === selectedModel)) {
-        setSelectedModel(list[0].id);
-      }
+      const ids = list.map((choice) => choice.id);
+      const nextModel =
+        selectedModel && ids.includes(selectedModel)
+          ? selectedModel
+          : resolveChatModel(ids);
+      setSelectedModel(nextModel);
+      if (nextModel) writePreferredChatModel(nextModel);
       if (list.length === 0) {
         setModelError(
           'No chat models. Start Ollama, or export ANTHROPIC_API_KEY or AWS_ACCESS_KEY / AWS_SECRET_ACCESS_KEY and restart the dev server.'
@@ -138,7 +143,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             aria-label="Chat model"
             value={selectedModel}
             disabled={loadingModels || models.length === 0}
-            onChange={(e) => setSelectedModel(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setSelectedModel(value);
+              writePreferredChatModel(value);
+            }}
             style={{ flex: 1 }}
           >
             {models.length === 0 ? (
