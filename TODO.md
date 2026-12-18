@@ -30,22 +30,32 @@ North star: a cloud-hosted multi-user service. Near-term work should head that w
 ### Multi-user and login
 
 - [ ] **Multi-user phase 1 (independent work).** Same bento instance serves two or more people. Each user has their own identity, diagrams, and prefs. Primary mode is independent work—not live co-editing.
+  - **Ownership:** diagrams a user creates are available to that user only. Sharing options come later (separate discussion)—not part of phase 1.
+  - **Preferences:** each user has preferences specific to them (UI, chat model, etc.).
   - Define what “user” means in storage (home under the server data dir).
   - Isolate diagram lists, Recents, and chat model prefs per user.
-- [ ] **Login (local) as the phase-1 gate.** Session/login so the shared app can tell users apart before any IdP.
-  - Local username/password and/or invite codes.
-  - Persist sessions sensibly for a local or cloud-hosted service.
+- [x] **Login (local) as the phase-1 gate.** Session/login so the shared app can tell users apart before any IdP.
+  - Local username/password with Admin/User roles; bootstrap/recover admin `marco` via `BENTO_ADMIN_PASSWORD`.
+  - HTTP-only cookie sessions under `BENTO_DATA_DIR` (`users.json` / `sessions.json`).
+  - Admin Users UI: add / delete / change role / reset password.
+  - Still open: invite codes; IdP (Google/Okta) remains aspirational below.
   - Do not block phase 1 on Google/Okta.
 - [ ] **Authentication (aspirational).** After local login works, add Google and/or Okta (or similar) as the production IdP path.
 - [ ] **Multi-user phase 2 (shared diagram).** Later: two people on one diagram with separate views (selection, drawer, zoom). Depends on phase 1 identity and server-backed storage. Defer protocol/conflict design until phase 1 is real.
 
 ### Chrome (menus, then toolbar)
 
-- [ ] **Menu system pass 1 (traditional menus).** Replace the ad-hoc topbar Load / Clear cluster with a normal menu bar (e.g. File / View / Help).
-  - File: Open, Recents, Import, Save, Clear Canvas (and related).
-  - Help: move **About** out of the inspector drawer into the menu.
+- [x] **Menu system pass 1 (traditional menus).** Replace the ad-hoc topbar Load / Clear / Save / Export cluster with a normal menu bar.
+  - File: Open, Recents, From Template, Import, Save JSON, Export SVG/HTML, Clear Canvas.
+  - View: Zoom In / Zoom Out / Fit to Width / Fit to Screen; Show/Hide inspector panel (also edge chevron on the drawer).
+  - Help: **About** modal (removed from the inspector drawer).
+  - User menu (username): Settings placeholder (personal prefs / about me—later); Log out.
+  - View overlay toggles (pillars + Key people / Citations / Feedback Loops) live under **View** as checkable items (toolbar cluster later).
   - Validate this with real use before adding an icon toolbar.
-- [ ] **Icon toolbar pass 2.** After menus validate, add an icon toolbar with tooltips and/or short labels for primary actions (open, save, import, clear, panel, etc.).
+- [ ] **Zoom keyboard shortcuts.** Proper platform shortcuts for zoom in/out/fit (e.g. Ctrl/Cmd + / − / 0 on Linux/macOS/Windows), wired to the same View zoom actions.
+- [ ] **Icon toolbar pass 2.** Compact toolbar of frequent actions (icons + a few dropdowns)—not a second home for stage/task editing (drawer keeps that).
+  - Likely: open/save/import, zoom, show/hide panel; promote View overlay cluster from the menu into one toolbar group (icon toggles preferred).
+  - Do not migrate Diagram / Stage & Tasks / Library / Chat forms into the toolbar. Drawer stays the editor.
 
 ### Workspace and storage
 

@@ -1,12 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AboutPanel } from './components/AboutPanel';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth } from './auth/AuthContext';
+import { AboutDialog } from './components/AboutDialog';
 import { ChatPanel } from './components/ChatPanel';
 import { DiagramCanvas } from './components/DiagramCanvas';
 import { DrawerSection } from './components/DrawerSection';
 import { PersonField } from './components/PersonField';
 import { ImportDialog } from './components/ImportDialog';
-import { LoadMenu } from './components/LoadMenu';
-import { CAPABILITIES, PILLAR_LABELS } from './data/capabilities';
+import { AccountMenu, MenuBar } from './components/MenuBar';
+import { UsersAdmin } from './components/UsersAdmin';
+import { CAPABILITIES } from './data/capabilities';
 import {
   POV_PROGRESS_OPTIONS,
   povProgressTone,
@@ -43,6 +45,12 @@ import { inspectorTabAfterStageSelect, type InspectorTab } from './ui/inspector'
 import { resolvePersonEntry } from './ui/people';
 import { collapsedAfterToggle, PanelId, parseUiState, serializeUiState } from './ui/panels';
 import { findRecent, listRecents, rememberRecent, type RecentEntry } from './ui/recents';
+import {
+  ZOOM_FIT_WIDTH,
+  fitToScreenZoom,
+  zoomIn,
+  zoomOut,
+} from './ui/zoom';
 
 function instantiateTemplate(templateId: string): Diagram {
   const tpl =
@@ -54,6 +62,7 @@ function instantiateTemplate(templateId: string): Diagram {
 }
 
 export function App() {
+  const { user, logout } = useAuth();
   const [diagram, setDiagram] = useState<Diagram>(() =>
     instantiateTemplate('cicd-reference')
   );
@@ -68,6 +77,8 @@ export function App() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [zoomPercent, setZoomPercent] = useState(ZOOM_FIT_WIDTH);
   const [recents, setRecents] = useState<RecentEntry[]>(() => listRecents());
   const [drawerWidth, setDrawerWidth] = useState(360);
   const [isResizing, setIsResizing] = useState(false);
@@ -76,8 +87,10 @@ export function App() {
   const [collapsedPanels, setCollapsedPanels] = useState<ReadonlySet<PanelId>>(new Set());
   const [panelsReady, setPanelsReady] = useState(false);
   const uiWrite = useRef(Promise.resolve());
+  const diagramLayoutRef = useRef({ width: 0, height: 0 });
 
   const svgRef = useRef<SVGSVGElement>(null);
+  const canvasPaneRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
@@ -638,70 +651,98 @@ export function App() {
     applyLoadedDiagram(entry.diagram, `Loaded ${entry.name}`);
   };
 
+  const saveJson = () => {
+    const name = diagramJsonFileName(diagram);
+    saveDiagramJson(diagram);
+    setRecents(rememberRecent(name, diagram));
+    notify(`Saved ${name}`);
+  };
+
+  const handleLayoutSize = useCallback((size: { width: number; height: number }) => {
+    diagramLayoutRef.current = size;
+  }, []);
+
+  const zoomFitWidth = () => setZoomPercent(ZOOM_FIT_WIDTH);
+
+  const zoomFitScreen = () => {
+    const pane = canvasPaneRef.current;
+    const { width: contentWidth, height: contentHeight } = diagramLayoutRef.current;
+    if (!pane || contentWidth <= 0 || contentHeight <= 0) {
+      setZoomPercent(ZOOM_FIT_WIDTH);
+      return;
+    }
+    pane.scrollTop = 0;
+    const strip = pane.querySelector('.stage-strip') as HTMLElement | null;
+    const header = pane.querySelector('.diagram-header') as HTMLElement | null;
+    const scroller = pane.querySelector('.scroller') as HTMLElement | null;
+    const styles = getComputedStyle(pane);
+    const padY =
+      (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+    const wrapGap = 24;
+    const used =
+      (strip?.offsetHeight ?? 0) +
+      (header?.offsetHeight ?? 0) +
+      padY +
+      wrapGap;
+    const viewportHeight = Math.max(80, pane.clientHeight - used);
+    const viewportWidth = Math.max(
+      80,
+      scroller?.clientWidth || pane.clientWidth
+    );
+    setZoomPercent(
+      fitToScreenZoom({
+        viewportWidth,
+        viewportHeight,
+        contentWidth,
+        contentHeight,
+      })
+    );
+  };
+
   return (
     <div className="app-shell">
-      {/* Top Toolbar */}
+      {/* Menu bar + overlay toggles */}
       <header className="topbar">
         <div className="topbar-left">
           <span className="brand">bento</span>
-          <LoadMenu
+          <MenuBar
             templates={PIPELINE_TEMPLATES}
             recents={recents}
+            drawerOpen={drawerOpen}
+            zoomPercent={zoomPercent}
+            viewOverlays={{
+              enabledPillars: diagram.options.enabledPillars,
+              showPeople: diagram.options.showPeople,
+              showCitations: diagram.options.showCitations,
+              showFeedbackLoop: diagram.options.showFeedbackLoop,
+            }}
+            onOpen={() => fileInputRef.current?.click()}
             onTemplate={loadPipelineTemplate}
             onRecent={loadRecentEntry}
             onImport={() => setImportOpen(true)}
-            onOpen={() => fileInputRef.current?.click()}
-          />
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,.bento.json"
-            style={{ display: 'none' }}
-            onChange={handleLoadJson}
-          />
-          <button
-            type="button"
-            className="btn btn-danger-outline"
-            onClick={handleClearCanvas}
-            title="Clear all stages and start blank"
-          >
-            Clear Canvas
-          </button>
-        </div>
-
-        <div className="topbar-center">
-          {(Object.keys(PILLAR_LABELS) as CapabilityPillar[]).map((pillar) => {
-            const active = diagram.options.enabledPillars[pillar];
-            return (
-              <button
-                key={pillar}
-                type="button"
-                className={`pill-toggle ${active ? 'is-on' : ''}`}
-                onClick={() => togglePillar(pillar)}
-                title={`Toggle ${PILLAR_LABELS[pillar]} capabilities`}
-              >
-                {PILLAR_LABELS[pillar]}
-              </button>
-            );
-          })}
-          <span className="divider-v" />
-          <button
-            type="button"
-            className={`pill-toggle ${diagram.options.showPeople ? 'is-on' : ''}`}
-            title="Owners, beneficiaries, and the account team"
-            onClick={() =>
+            onSave={saveJson}
+            onExportSvg={() => {
+              exportDiagramSvg(diagram, svgRef.current);
+              notify('Exported SVG');
+            }}
+            onExportHtml={() => {
+              exportDiagramHtml(diagram, svgRef.current, logoDataUrl);
+              notify('Exported HTML');
+            }}
+            onClearCanvas={handleClearCanvas}
+            onZoomIn={() => setZoomPercent((z) => zoomIn(z))}
+            onZoomOut={() => setZoomPercent((z) => zoomOut(z))}
+            onZoomFitWidth={zoomFitWidth}
+            onZoomFitScreen={zoomFitScreen}
+            onToggleDrawer={() => setDrawerOpen((open) => !open)}
+            onTogglePillar={togglePillar}
+            onTogglePeople={() =>
               setDiagram((prev) => ({
                 ...prev,
                 options: { ...prev.options, showPeople: !prev.options.showPeople },
               }))
             }
-          >
-            Key people
-          </button>
-          <button
-            type="button"
-            className={`pill-toggle ${diagram.options.showCitations ? 'is-on' : ''}`}
-            onClick={() =>
+            onToggleCitations={() =>
               setDiagram((prev) => ({
                 ...prev,
                 options: {
@@ -710,13 +751,7 @@ export function App() {
                 },
               }))
             }
-          >
-            Citations
-          </button>
-          <button
-            type="button"
-            className={`pill-toggle ${diagram.options.showFeedbackLoop ? 'is-on' : ''}`}
-            onClick={() =>
+            onToggleFeedbackLoop={() =>
               setDiagram((prev) => ({
                 ...prev,
                 options: {
@@ -725,58 +760,31 @@ export function App() {
                 },
               }))
             }
-          >
-            Feedback Loops
-          </button>
+            onAbout={() => setAboutOpen(true)}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.bento.json"
+            style={{ display: 'none' }}
+            onChange={handleLoadJson}
+          />
         </div>
 
         <div className="topbar-right">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              const name = diagramJsonFileName(diagram);
-              saveDiagramJson(diagram);
-              setRecents(rememberRecent(name, diagram));
-              notify(`Saved ${name}`);
+          <AccountMenu
+            username={user.username}
+            onSettings={() => notify('Settings coming soon')}
+            onLogout={() => {
+              void logout();
             }}
-          >
-            Save JSON
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              exportDiagramSvg(diagram, svgRef.current);
-              notify('Exported SVG');
-            }}
-          >
-            Export SVG
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              exportDiagramHtml(diagram, svgRef.current, logoDataUrl);
-              notify('Exported HTML');
-            }}
-          >
-            Export HTML
-          </button>
-          {!drawerOpen && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setDrawerOpen(true)}
-              title="Expand inspector drawer"
-            >
-              Show Panel
-            </button>
-          )}
+          />
         </div>
       </header>
 
       {statusMsg && <div className="toast">{statusMsg}</div>}
+
+      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
 
       <ImportDialog
         open={importOpen}
@@ -800,14 +808,16 @@ export function App() {
 
       {/* Main Split Workspace */}
       <div
-        className={`workspace ${isResizing ? 'is-resizing' : ''}`}
+        className={`workspace ${isResizing ? 'is-resizing' : ''} ${
+          drawerOpen ? 'is-drawer-open' : 'is-drawer-shut'
+        }`}
         style={{
           gridTemplateColumns: drawerOpen
             ? `minmax(0, 1fr) 6px ${drawerWidth}px`
-            : 'minmax(0, 1fr)',
+            : 'minmax(0, 1fr) 28px',
         }}
       >
-        <main className="canvas-pane">
+        <main className="canvas-pane" ref={canvasPaneRef}>
           {/* Quick-add stage & Drag-and-drop / button reorder strip */}
           <div className="stage-strip">
             <form className="quick-add-form" onSubmit={addCustomStage}>
@@ -891,6 +901,8 @@ export function App() {
             }}
             svgRef={svgRef}
             logoUrl={logoDataUrl}
+            zoomPercent={zoomPercent}
+            onLayoutSize={handleLayoutSize}
           />
         </main>
 
@@ -905,9 +917,26 @@ export function App() {
           />
         )}
 
-        {/* Right Inspector Panel — Diagram tab first */}
-        {drawerOpen && (
-        <aside className="inspector">
+        {/* Right inspector: edge chevron always available; body when open */}
+        <aside
+          className={`inspector ${drawerOpen ? 'is-open' : 'is-collapsed'}`}
+          aria-label="Inspector panel"
+        >
+          <button
+            type="button"
+            className="drawer-edge-toggle"
+            onClick={() => setDrawerOpen((open) => !open)}
+            title={drawerOpen ? 'Collapse panel' : 'Expand panel'}
+            aria-expanded={drawerOpen}
+            aria-controls="inspector-panel"
+          >
+            <span className="drawer-edge-chevron" aria-hidden="true">
+              {drawerOpen ? '›' : '‹'}
+            </span>
+          </button>
+
+          {drawerOpen && (
+          <div className="inspector-panel" id="inspector-panel">
           <div className="inspector-tabs">
             <button
               type="button"
@@ -937,21 +966,15 @@ export function App() {
             >
               Chat
             </button>
-            <button
-              type="button"
-              className={`tab-btn ${inspectorTab === 'about' ? 'is-active' : ''}`}
-              onClick={() => setInspectorTab('about')}
-            >
-              About
-            </button>
-            <button
-              type="button"
-              className="tab-btn drawer-hide-btn"
-              onClick={() => setDrawerOpen(false)}
-              title="Collapse inspector drawer"
-            >
-              Hide
-            </button>
+            {user.role === 'admin' && (
+              <button
+                type="button"
+                className={`tab-btn ${inspectorTab === 'users' ? 'is-active' : ''}`}
+                onClick={() => setInspectorTab('users')}
+              >
+                Users
+              </button>
+            )}
           </div>
 
           <div className="inspector-body" hidden={!panelsReady}>
@@ -1946,10 +1969,13 @@ export function App() {
               />
             )}
 
-            {inspectorTab === 'about' && <AboutPanel />}
+            {inspectorTab === 'users' && user.role === 'admin' && (
+              <UsersAdmin />
+            )}
           </div>
+          </div>
+          )}
         </aside>
-        )}
       </div>
     </div>
   );

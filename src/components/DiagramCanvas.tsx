@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { CAPABILITIES, CAPABILITY_MAP, isCapabilityEnabled } from '../data/capabilities';
 import { povProgressLabel, povProgressTone, resolvePovProgress } from '../data/capabilityStatus';
 import { orderToolIds, TOOL_BY_ID, toolIconPath } from '../data/tools';
@@ -11,6 +11,10 @@ interface DiagramCanvasProps {
   svgRef?: React.RefObject<SVGSVGElement>;
   /** Session copy of the company logo. The diagram only stores the file name. */
   logoUrl?: string | null;
+  /** Percent of fit-to-width (100 = current default). */
+  zoomPercent?: number;
+  /** Intrinsic SVG layout size (viewBox units) for Fit to Screen. */
+  onLayoutSize?: (size: { width: number; height: number }) => void;
 }
 
 const STAGE_WIDTH = 268;
@@ -515,9 +519,15 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
   onSelectStage,
   svgRef,
   logoUrl,
+  zoomPercent = 100,
+  onLayoutSize,
 }) => {
   const { rows, placedLoops, canvasWidth, canvasHeight, bottomOfStagesY } =
     computeLayouts(diagram);
+
+  useEffect(() => {
+    onLayoutSize?.({ width: canvasWidth, height: canvasHeight });
+  }, [canvasWidth, canvasHeight, onLayoutSize]);
 
   const tagMap = new Map(diagram.tags.map((t) => [t.id, t.label]));
 
@@ -581,6 +591,7 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
             role="img"
             aria-label={diagram.title}
             className="bento-svg"
+            style={{ width: `${zoomPercent}%` }}
           >
             <defs>
               <marker

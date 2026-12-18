@@ -10,6 +10,8 @@ import { ANTHROPIC_MODELS } from './src/chat/anthropicCatalog';
 import { BEDROCK_MODELS } from './src/chat/bedrockCatalog';
 import { parseUiState, serializeUiState } from './src/ui/panels';
 import { writeAboutMeta } from './scripts/aboutMeta.mjs';
+import { localAuth } from './server/auth/plugin';
+import { getDataDir } from './server/dataDir';
 
 const aboutFallback = JSON.parse(
   fs.readFileSync(path.resolve('src/data/about.fallback.json'), 'utf8')
@@ -119,9 +121,9 @@ function llmPerfLogger(): Plugin {
   };
 }
 
-/** Read and write .bento/ui.json. The browser cannot touch the repo itself. */
+/** Read and write ui.json under BENTO_DATA_DIR. The browser cannot touch the repo itself. */
 function uiStateFile(): Plugin {
-  const file = path.resolve('.bento/ui.json');
+  const file = path.join(getDataDir(), 'ui.json');
 
   const send = (res: Connect.ServerResponse, body: string): void => {
     res.setHeader('Content-Type', 'application/json');
@@ -433,6 +435,7 @@ export default defineConfig({
     react(),
     aboutInfo(),
     referenceIcons(),
+    localAuth(),
     uiStateFile(),
     llmPerfLogger(),
     bedrockChat(),

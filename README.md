@@ -31,12 +31,32 @@ cd bento
 nvm install    # first time: installs the version in .nvmrc
 nvm use        # every session in this directory
 npm install    # like pip install -r requirements.txt
+export BENTO_ADMIN_PASSWORD='choose-a-strong-password'   # first boot / recovery
 npm run dev
 ```
 
-Open the local URL printed by Vite (typically `http://localhost:5173`).
+Open the local URL printed by Vite (typically `http://localhost:5173`). Sign in as **`marco`** with that password. After the first successful boot, unset `BENTO_ADMIN_PASSWORD` so a leftover export does not keep resetting the admin password on every restart.
 
 > After a `git pull`, run `npm install` again if dependencies changed (missing-module errors are usually that).
+
+### Local login and data directory
+
+bento uses **local username/password** accounts (IdP later). Roles are **Admin** and **User**.
+
+| Variable | Purpose |
+|----------|---------|
+| `BENTO_ADMIN_PASSWORD` | On server start, if set: create or reset admin user `marco` with this password (bootstrap + forgotten-password recovery). |
+| `BENTO_DATA_DIR` | Server data root (default `.bento`). Holds `users.json`, `sessions.json`, and `ui.json`. |
+
+Recovery when you forget the admin password:
+
+```bash
+export BENTO_ADMIN_PASSWORD='new-temporary-password'
+# restart npm run dev / preview
+# sign in as marco, then unset BENTO_ADMIN_PASSWORD
+```
+
+Admins manage other users from the inspector **Users** tab (add, delete, change role, reset password).
 
 ### Chat: environment variables (preferred)
 
