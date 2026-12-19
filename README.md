@@ -117,7 +117,43 @@ alias bedrock-login='source ~/code/bento/scripts/aws-bedrock-env.zsh --login'
 
 - `npm run build` — Type-check and build the production bundle into `dist/`
 - `npm run preview` — Preview the production build locally
+- `npm start` — Serve the production build and the same APIs as `npm run dev`
 - `npm test` — Run the Vitest test suite (pipeline importers & fixtures)
+
+### Ubuntu system service
+
+taco-style install. The checkout builds the app. The service runs a copy under `/opt/bento`. A deploy replaces the program and leaves data, logs, and `bento.env` alone.
+
+```text
+/opt/bento/
+  bin/bento      # start script
+  node/          # Node 22 copied at deploy time, owned by the service user
+  app/           # built UI, server, production node_modules
+  data/          # users, sessions, ui.json
+  logs/          # llm-perf.jsonl and llm-transcripts.jsonl
+  bento.env      # port, paths, admin bootstrap, API keys. Mode 600.
+```
+
+The unit is a system service, `/etc/systemd/system/bento.service`, running as user `bento`. It starts on boot with no login. macOS launchd is the same layout later, with a different service file.
+
+```bash
+./scripts/build.sh
+sudo ./scripts/install-service.sh    # once
+sudo ./scripts/deploy.sh
+```
+
+Open `http://<host>:8788/`. Sign in as `marco`. The first install writes the password into `/opt/bento/bento.env`. After the first healthy start, deploy removes `BENTO_ADMIN_PASSWORD` so a restart does not reset it. To recover a forgotten password, put that line back, restart, then remove it again.
+
+Put `ANTHROPIC_API_KEY` or the Bedrock keys in `bento.env` and run `sudo systemctl restart bento`. The browser never sees them.
+
+Deploy copies that Node tree into `/opt/bento/node`. The service runs as `bento` and cannot execute a binary under your home directory.
+
+`sudo` does not load nvm. If Node 22 is only on your user PATH, pass it explicitly:
+
+```bash
+sudo BENTO_NODE="$(command -v node)" ./scripts/install-service.sh
+sudo BENTO_NODE="$(command -v node)" ./scripts/deploy.sh
+```
 
 ## Stack
 

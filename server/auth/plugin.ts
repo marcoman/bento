@@ -1,17 +1,17 @@
 import type { Plugin } from 'vite';
-import { createAuthMiddleware } from './middleware';
+import { createApiMiddleware } from '../app';
 
-/** Local username/password auth + admin user CRUD. */
+/** Session gate, UI state, chat, and LLM logs. Same stack as the production server. */
 export function localAuth(): Plugin {
-  const middleware = createAuthMiddleware();
+  const stack = createApiMiddleware();
   return {
-    name: 'bento-local-auth',
+    name: 'bento-api',
     configureServer(server) {
-      // Run before other /api handlers so the session gate applies.
-      server.middlewares.use(middleware);
+      // Run before Vite's own handlers so /api stays on this stack.
+      for (const middleware of stack) server.middlewares.use(middleware);
     },
     configurePreviewServer(server) {
-      server.middlewares.use(middleware);
+      for (const middleware of stack) server.middlewares.use(middleware);
     },
   };
 }

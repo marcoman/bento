@@ -1,0 +1,16 @@
+[Unit]
+Description=bento diagram service
+After=network.target
+
+[Service]
+Type=simple
+User=bento
+Group=bento
+WorkingDirectory=@APP_ROOT@
+EnvironmentFile=@ENV_FILE@
+ExecStart=@START_BIN@
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

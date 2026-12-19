@@ -10,12 +10,14 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "start": "tsx server/main.ts",
     "test": "vitest run"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1189.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "tsx": "^4.21.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

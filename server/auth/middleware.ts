@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Connect } from 'vite';
+import type { Middleware } from '../http';
 import { bootstrapAdminFromEnv } from './bootstrap';
 import { hashPassword, verifyPassword } from './password';
 import {
@@ -266,7 +266,7 @@ function matchAdminUserId(url: string): string | null {
  * Auth + admin user routes, and a session gate for other `/api/*` paths.
  * Call `bootstrapAdminFromEnv()` once when the plugin loads.
  */
-export function createAuthMiddleware(): Connect.NextHandleFunction {
+export function createAuthMiddleware(): Middleware {
   bootstrapAdminFromEnv();
 
   return (req, res, next) => {
@@ -277,6 +277,11 @@ export function createAuthMiddleware(): Connect.NextHandleFunction {
     }
 
     const method = req.method ?? 'GET';
+
+    if (url === '/api/health' && method === 'GET') {
+      sendJson(res, 200, { ok: true });
+      return;
+    }
 
     if (url === '/api/auth/login' && method === 'POST') {
       void handleLogin(req, res).catch(() => {
