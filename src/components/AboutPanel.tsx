@@ -6,9 +6,9 @@ import {
   aboutVersionLabel,
 } from '../data/about';
 
-/** Drawer About tab: author, repo link, build SHA, and recent conventional commits. */
+/** About dialog: author, repo link, release version, build SHA, and recent commits. */
 export function AboutPanel() {
-  const version = aboutVersionLabel(ABOUT);
+  const build = aboutVersionLabel(ABOUT);
 
   return (
     <div className="about-panel">
@@ -33,7 +33,8 @@ export function AboutPanel() {
         <div>
           <dt>Version</dt>
           <dd>
-            <code className="about-version">{version}</code>
+            <code className="about-version">{ABOUT.version}</code>
+            <code className="about-version">{build}</code>
             <span className="about-version-note">git SHA at build time</span>
           </dd>
         </div>

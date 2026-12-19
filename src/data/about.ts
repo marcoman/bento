@@ -7,6 +7,8 @@ export interface AboutCommit {
 }
 
 export interface AboutInfo {
+  /** Release number from package.json, baked in at build time. */
+  version: string;
   commit: string;
   dirty: boolean;
   commits: AboutCommit[];
@@ -22,7 +24,7 @@ declare const __BENTO_ABOUT__: AboutInfo | undefined;
 export const ABOUT: AboutInfo =
   typeof __BENTO_ABOUT__ !== 'undefined' ? __BENTO_ABOUT__ : (fallback as AboutInfo);
 
-/** Short SHA shown as the product version until npm semver lands. */
-export function aboutVersionLabel(info: AboutInfo = ABOUT): string {
+/** Short SHA beside the release number. Dirty trees get a -dirty suffix. */
+export function aboutVersionLabel(info: Pick<AboutInfo, 'commit' | 'dirty'> = ABOUT): string {
   return info.dirty ? `${info.commit}-dirty` : info.commit;
 }

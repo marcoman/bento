@@ -21,7 +21,7 @@
 - [ ] Consider running as a local service on macOS (`launchd` / `launchctl`), analogous to Linux systemd.
 - [ ] Add an MCP integration from the application into Glean so bento can pull account/POV context directly and eliminate today’s cut-and-paste workflow.
 - [ ] Create `build-and-deploy.sh` scripts to package the solution into the respective service layout (`systemctl` on Linux, `launchd` on macOS). Very likely a user service. See **Product direction** (local service → container → cloud).
-- [ ] Migrate About versioning from git SHA to npm semver (`npm version`); show `package.json` version as primary and keep SHA as build metadata. See README “Versioning”.
+- [x] Migrate About versioning from git SHA to npm semver (`npm version`); show `package.json` version as primary and keep SHA as build metadata. See README “Versioning”.
 
 ## Product direction
 

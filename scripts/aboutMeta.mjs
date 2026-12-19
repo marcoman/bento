@@ -15,8 +15,15 @@ function git(args) {
   }).trim();
 }
 
-/** Collect short SHA, dirty flag, and the last 10 commit subjects. */
+/** Version from package.json. This is the release number shown in About. */
+export function packageVersion() {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '0.0.0';
+}
+
+/** Collect package version, short SHA, dirty flag, and the last 10 commit subjects. */
 export function collectAboutMeta() {
+  const version = packageVersion();
   try {
     const commit = git(['rev-parse', '--short', 'HEAD']);
     const dirty = git(['status', '--porcelain']).length > 0;
@@ -32,7 +39,7 @@ export function collectAboutMeta() {
           return { hash, date, subject: rest.join('\t') };
         })
       : [];
-    return { commit, dirty, commits };
+    return { version, commit, dirty, commits };
   } catch {
     return null;
   }
@@ -40,7 +47,8 @@ export function collectAboutMeta() {
 
 /** Write src/generated/about.json when git is available. Returns the meta used. */
 export function writeAboutMeta(fallback) {
-  const meta = collectAboutMeta() ?? fallback;
+  const collected = collectAboutMeta();
+  const meta = collected ?? { ...fallback, version: packageVersion() };
   fs.mkdirSync(GENERATED_DIR, { recursive: true });
   fs.writeFileSync(GENERATED_FILE, `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
   return meta;

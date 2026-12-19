@@ -3,6 +3,7 @@ import { ABOUT, aboutVersionLabel } from '../src/data/about';
 
 describe('about metadata', () => {
   it('exposes a commit and up to ten changelog entries', () => {
+    expect(ABOUT.version.length).toBeGreaterThan(0);
     expect(ABOUT.commit.length).toBeGreaterThan(0);
     expect(Array.isArray(ABOUT.commits)).toBe(true);
     expect(ABOUT.commits.length).toBeGreaterThan(0);

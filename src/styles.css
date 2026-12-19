@@ -1106,6 +1106,10 @@ svg text {
   font-size: 12px;
 }
 
+.about-version + .about-version {
+  margin-left: 8px;
+}
+
 .about-version-note {
   margin-left: 8px;
   color: var(--muted);
