@@ -114,6 +114,21 @@ interface PillItem {
     | 'out-of-scope';
 }
 
+interface LaidOutPill {
+  label: string;
+  kind: PillItem['kind'];
+  lines: string[];
+  width: number;
+  height: number;
+}
+
+const PILL_CHAR_W = 6.4;
+const PILL_PAD_X = 14;
+const PILL_LINE_H = 12;
+const PILL_PAD_Y = 4;
+const PILL_ROW_GAP = 5;
+const PILL_SINGLE_H = 17;
+
 function pillPaint(kind: PillItem['kind']): { rect: string; text: string } {
   switch (kind) {
     case 'pov-done':
@@ -133,10 +148,33 @@ function pillPaint(kind: PillItem['kind']): { rect: string; text: string } {
   }
 }
 
+/** Wrap long labels so a pill never exceeds the stage content width. */
+export function layoutPill(item: PillItem, maxWidthPx: number): LaidOutPill {
+  const singleW = Math.max(36, item.label.length * PILL_CHAR_W + PILL_PAD_X);
+  if (singleW <= maxWidthPx) {
+    return {
+      label: item.label,
+      kind: item.kind,
+      lines: [item.label],
+      width: singleW,
+      height: PILL_SINGLE_H,
+    };
+  }
+  const maxChars = Math.max(8, Math.floor((maxWidthPx - PILL_PAD_X) / PILL_CHAR_W));
+  const lines = wrapText(item.label, maxChars);
+  const longest = Math.max(...lines.map((l) => l.length), 1);
+  const width = Math.min(
+    maxWidthPx,
+    Math.max(36, longest * PILL_CHAR_W + PILL_PAD_X)
+  );
+  const height = PILL_PAD_Y * 2 + lines.length * PILL_LINE_H;
+  return { label: item.label, kind: item.kind, lines, width, height };
+}
+
 interface CapabilityRowLayout {
   capId: CapabilityId;
   status: CapabilityStatus;
-  pillRows: PillItem[][];
+  pillRows: LaidOutPill[][];
   rowHeight: number;
 }
 
@@ -173,24 +211,35 @@ interface RowInfo {
   stages: StageLayout[];
 }
 
-function packPillRows(items: PillItem[], maxWidthPx: number): PillItem[][] {
+export function packPillRows(
+  items: PillItem[],
+  maxWidthPx: number
+): LaidOutPill[][] {
   if (items.length === 0) return [];
-  const rows: PillItem[][] = [];
-  let current: PillItem[] = [];
+  const rows: LaidOutPill[][] = [];
+  let current: LaidOutPill[] = [];
   let currentWidth = 0;
   for (const item of items) {
-    const pillWidth = Math.max(36, item.label.length * 6.4 + 14);
-    if (current.length > 0 && currentWidth + 6 + pillWidth > maxWidthPx) {
+    const pill = layoutPill(item, maxWidthPx);
+    if (current.length > 0 && currentWidth + 6 + pill.width > maxWidthPx) {
       rows.push(current);
-      current = [item];
-      currentWidth = pillWidth;
+      current = [pill];
+      currentWidth = pill.width;
     } else {
-      current.push(item);
-      currentWidth += (current.length > 1 ? 6 : 0) + pillWidth;
+      current.push(pill);
+      currentWidth += (current.length > 1 ? 6 : 0) + pill.width;
     }
   }
   if (current.length > 0) rows.push(current);
   return rows;
+}
+
+function pillRowsBlockHeight(pillRows: LaidOutPill[][]): number {
+  if (pillRows.length === 0) return 0;
+  return pillRows.reduce((sum, row, idx) => {
+    const rowH = Math.max(...row.map((p) => p.height), PILL_SINGLE_H);
+    return sum + rowH + (idx > 0 ? PILL_ROW_GAP : 0);
+  }, 0);
 }
 
 const LOOP_COLORS = ['#405BFF', '#0EA5C6', '#7C5CFF', '#D97706'];
@@ -405,8 +454,9 @@ function computeLayouts(diagram: Diagram): {
           pills.push({ label: lbl, kind: 'tag' });
         }
 
-        const pillRows = packPillRows(pills, STAGE_WIDTH - 52);
-        const rowHeight = 36 + pillRows.length * 22;
+        const pillMaxW = STAGE_WIDTH - 52;
+        const pillRows = packPillRows(pills, pillMaxW);
+        const rowHeight = 36 + pillRowsBlockHeight(pillRows);
         return { capId, status, pillRows, rowHeight };
       });
 
@@ -920,44 +970,58 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                       <text className={textClass} x={x + 38} y={capRowY}>
                                         {cap.name}
                                       </text>
-                                      {pillRows.map((rowPills, trIdx) => {
-                                        let pillX = x + 38;
-                                        const pillY = capRowY + 8 + trIdx * 22;
-                                        return (
-                                          <g key={trIdx}>
-                                            {rowPills.map((pill, pIdx) => {
-                                              const pillW = Math.max(
-                                                36,
-                                                pill.label.length * 6.4 + 14
-                                              );
-                                              const px = pillX;
-                                              pillX += pillW + 6;
-                                              const paint = pillPaint(pill.kind);
-                                              const rectClass = paint.rect;
-                                              const lblClass = paint.text;
-                                              return (
-                                                <g key={`${pIdx}-${pill.label}`}>
-                                                  <rect
-                                                    className={rectClass}
-                                                    x={px}
-                                                    y={pillY}
-                                                    width={pillW}
-                                                    height="17"
-                                                    rx="8.5"
-                                                  />
-                                                  <text
-                                                    className={lblClass}
-                                                    x={px + 7}
-                                                    y={pillY + 12}
-                                                  >
-                                                    {pill.label}
-                                                  </text>
-                                                </g>
-                                              );
-                                            })}
-                                          </g>
-                                        );
-                                      })}
+                                      {(() => {
+                                        let pillY = capRowY + 8;
+                                        return pillRows.map((rowPills, trIdx) => {
+                                          let pillX = x + 38;
+                                          const rowH = Math.max(
+                                            ...rowPills.map((p) => p.height),
+                                            PILL_SINGLE_H
+                                          );
+                                          const rowTop = pillY;
+                                          pillY += rowH + PILL_ROW_GAP;
+                                          return (
+                                            <g key={trIdx}>
+                                              {rowPills.map((pill, pIdx) => {
+                                                const px = pillX;
+                                                pillX += pill.width + 6;
+                                                const paint = pillPaint(pill.kind);
+                                                const rx = Math.min(
+                                                  8.5,
+                                                  pill.height / 2
+                                                );
+                                                return (
+                                                  <g key={`${pIdx}-${pill.label}`}>
+                                                    <rect
+                                                      className={paint.rect}
+                                                      x={px}
+                                                      y={rowTop}
+                                                      width={pill.width}
+                                                      height={pill.height}
+                                                      rx={rx}
+                                                    />
+                                                    <text
+                                                      className={paint.text}
+                                                      x={px + 7}
+                                                      y={rowTop + PILL_PAD_Y + PILL_LINE_H - 2}
+                                                    >
+                                                      {pill.lines.map((line, lineIdx) => (
+                                                        <tspan
+                                                          key={lineIdx}
+                                                          x={px + 7}
+                                                          dy={lineIdx === 0 ? 0 : PILL_LINE_H}
+                                                        >
+                                                          {line}
+                                                        </tspan>
+                                                      ))}
+                                                    </text>
+                                                  </g>
+                                                );
+                                              })}
+                                            </g>
+                                          );
+                                        });
+                                      })()}
                                     </g>
                                   );
                                 }
@@ -1076,33 +1140,50 @@ export const DiagramCanvas: React.FC<DiagramCanvasProps> = ({
                                 {gate.label.trim().slice(0, 18)}
                               </text>
                             )}
-                            {gateTagLabels.map((lbl, gIdx) => {
-                              const pw = Math.max(40, lbl.length * 6.4 + 14);
-                              const py =
-                                arrowY +
-                                (gate.label.trim() ? 28 : 12) +
-                                gIdx * 21;
-                              return (
-                                <g key={`${gIdx}-${lbl}`}>
-                                  <rect
-                                    className="s-tag-pill"
-                                    x={gateCenterX - pw / 2}
-                                    y={py}
-                                    width={pw}
-                                    height="17"
-                                    rx="8.5"
-                                  />
-                                  <text
-                                    className="s-tag-text"
-                                    x={gateCenterX}
-                                    y={py + 12}
-                                    textAnchor="middle"
-                                  >
-                                    {lbl}
-                                  </text>
-                                </g>
+                            {(() => {
+                              const gatePillMaxW = Math.max(
+                                120,
+                                STAGE_GAP_WITH_GATE - 24
                               );
-                            })}
+                              let gatePillY =
+                                arrowY + (gate.label.trim() ? 28 : 12);
+                              return gateTagLabels.map((lbl, gIdx) => {
+                                const pill = layoutPill(
+                                  { label: lbl, kind: 'tag' },
+                                  gatePillMaxW
+                                );
+                                const py = gatePillY;
+                                gatePillY += pill.height + PILL_ROW_GAP;
+                                return (
+                                  <g key={`${gIdx}-${lbl}`}>
+                                    <rect
+                                      className="s-tag-pill"
+                                      x={gateCenterX - pill.width / 2}
+                                      y={py}
+                                      width={pill.width}
+                                      height={pill.height}
+                                      rx={Math.min(8.5, pill.height / 2)}
+                                    />
+                                    <text
+                                      className="s-tag-text"
+                                      x={gateCenterX}
+                                      y={py + PILL_PAD_Y + PILL_LINE_H - 2}
+                                      textAnchor="middle"
+                                    >
+                                      {pill.lines.map((line, lineIdx) => (
+                                        <tspan
+                                          key={lineIdx}
+                                          x={gateCenterX}
+                                          dy={lineIdx === 0 ? 0 : PILL_LINE_H}
+                                        >
+                                          {line}
+                                        </tspan>
+                                      ))}
+                                    </text>
+                                  </g>
+                                );
+                              });
+                            })()}
                           </g>
                         )}
                       </g>
