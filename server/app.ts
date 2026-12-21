@@ -7,6 +7,7 @@ import { createIconsMiddleware } from './icons';
 import { createLibraryMiddleware } from './library';
 import { createLlmLogMiddleware } from './llmLog';
 import { createOllamaMiddleware } from './ollama';
+import { createRecentsMiddleware } from './recents';
 import { createSettingsMiddleware } from './settings';
 import { createStaticMiddleware } from './static';
 import { createUiMiddleware } from './ui';
@@ -20,6 +21,7 @@ export function createApiMiddleware(): Middleware[] {
     createIconsMiddleware(),
     createUiMiddleware(),
     createSettingsMiddleware(),
+    createRecentsMiddleware(),
     createLlmLogMiddleware(),
     createBedrockMiddleware(),
     createAnthropicMiddleware(),

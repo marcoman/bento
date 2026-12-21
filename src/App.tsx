@@ -55,7 +55,14 @@ import {
 import { inspectorTabAfterStageSelect, type InspectorTab } from './ui/inspector';
 import { resolvePersonEntry } from './ui/people';
 import { collapsedAfterToggle, PanelId, parseUiState, serializeUiState } from './ui/panels';
-import { findRecent, listRecents, rememberRecent, type RecentEntry } from './ui/recents';
+import {
+  clearLegacyRecents,
+  fetchRecents,
+  findRecent,
+  recentMenuLabel,
+  rememberRecent,
+  type RecentEntry,
+} from './ui/recents';
 import {
   ZOOM_FIT_WIDTH,
   fitToScreenZoom,
@@ -96,7 +103,7 @@ export function App() {
   const [libraryScope, setLibraryScope] = useState<LibraryScope | null>(null);
   const [iconNames, setIconNames] = useState<string[]>([]);
   const [zoomPercent, setZoomPercent] = useState(ZOOM_FIT_WIDTH);
-  const [recents, setRecents] = useState<RecentEntry[]>(() => listRecents());
+  const [recents, setRecents] = useState<RecentEntry[]>([]);
   const [drawerWidth, setDrawerWidth] = useState(360);
   const [isResizing, setIsResizing] = useState(false);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
@@ -105,6 +112,7 @@ export function App() {
   const [panelsReady, setPanelsReady] = useState(false);
   const uiWrite = useRef(Promise.resolve());
   const diagramLayoutRef = useRef({ width: 0, height: 0 });
+  const recentsRef = useRef<RecentEntry[]>([]);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const canvasPaneRef = useRef<HTMLElement>(null);
@@ -171,6 +179,44 @@ export function App() {
   useEffect(() => {
     refreshIconNames();
   }, []);
+
+  useEffect(() => {
+    clearLegacyRecents();
+    let cancel = false;
+    void fetchRecents()
+      .then((items) => {
+        if (cancel) return;
+        recentsRef.current = items;
+        setRecents(items);
+      })
+      .catch(() => {
+        if (cancel) return;
+        recentsRef.current = [];
+        setRecents([]);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  const trackRecent = useCallback(
+    (entry: {
+      libraryId: string;
+      scope: LibraryScope;
+      title: string;
+      fileName: string;
+    }) => {
+      void rememberRecent(recentsRef.current, entry)
+        .then((items) => {
+          recentsRef.current = items;
+          setRecents(items);
+        })
+        .catch(() => {
+          // Recents are best-effort; save/open still succeeded.
+        });
+    },
+    []
+  );
 
   const togglePanel = (id: PanelId): void => {
     setCollapsedPanels((prev) => {
@@ -672,7 +718,6 @@ export function App() {
         const loaded = parseDiagramJson(String(reader.result));
         setLibraryId(null);
         setLibraryScope(null);
-        setRecents(rememberRecent(file.name, loaded));
         applyLoadedDiagram(loaded, `Loaded ${file.name}`);
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Failed to parse JSON');
@@ -696,17 +741,35 @@ export function App() {
   };
 
   const loadRecentEntry = (recentId: string) => {
-    const entry = findRecent(recentId);
+    const entry = findRecent(recents, recentId);
     if (!entry) {
-      setRecents(listRecents());
+      void fetchRecents()
+        .then(setRecents)
+        .catch(() => setRecents([]));
       notify('That recent file is no longer available.');
       return;
     }
     if (!confirmReplaceCanvas()) return;
-    setLibraryId(null);
-    setLibraryScope(null);
-    setRecents(rememberRecent(entry.name, entry.diagram));
-    applyLoadedDiagram(entry.diagram, `Loaded ${entry.name}`);
+    void fetchLibraryDiagram(entry.libraryId, entry.scope)
+      .then((diagramJson) => {
+        const loaded = parseDiagramJson(JSON.stringify(diagramJson));
+        setLibraryId(entry.libraryId);
+        setLibraryScope(entry.scope);
+        trackRecent({
+          libraryId: entry.libraryId,
+          scope: entry.scope,
+          title: loaded.title,
+          fileName: entry.fileName,
+        });
+        applyLoadedDiagram(
+          loaded,
+          `Loaded ${recentMenuLabel(entry)}`,
+          entry.scope
+        );
+      })
+      .catch((err: unknown) => {
+        notify(err instanceof Error ? err.message : 'Could not open that diagram.');
+      });
   };
 
   const openLibraryDiagram = (id: string, scope: LibraryScope) => {
@@ -717,7 +780,12 @@ export function App() {
         setLibraryId(id);
         setLibraryScope(scope);
         setLibraryOpen(false);
-        setRecents(rememberRecent(`${id}.bento.json`, loaded));
+        trackRecent({
+          libraryId: id,
+          scope,
+          title: loaded.title,
+          fileName: `${id}.bento.json`,
+        });
         applyLoadedDiagram(loaded, `Loaded ${loaded.title}`, scope);
       })
       .catch((err: unknown) => {
@@ -733,7 +801,12 @@ export function App() {
       const item = await saveLibraryDiagram(libraryId, diagram);
       setLibraryId(item.id);
       setLibraryScope('mine');
-      setRecents(rememberRecent(item.fileName, diagram));
+      trackRecent({
+        libraryId: item.id,
+        scope: 'mine',
+        title: item.title,
+        fileName: item.fileName,
+      });
       refreshIconNames();
       notify(`Saved ${item.title}`);
     };

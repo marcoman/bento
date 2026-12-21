@@ -1,45 +1,44 @@
-import type { Diagram } from '../types';
+import type { LibraryScope } from './library';
 
-const STORAGE_KEY = 'bento.recents';
-const MAX_RECENTS = 8;
+const LEGACY_STORAGE_KEY = 'bento.recents';
+export const MAX_RECENTS = 8;
 
 export interface RecentEntry {
   id: string;
-  name: string;
+  libraryId: string;
+  scope: LibraryScope;
+  title: string;
+  fileName: string;
   savedAt: string;
-  diagram: Diagram;
 }
 
-/** Pure: newest first, dedupe by name (case-insensitive), capped. */
+/** Display label in the Recents menu. */
+export function recentMenuLabel(entry: RecentEntry): string {
+  return entry.title.trim() || entry.fileName;
+}
+
+/** Pure: newest first, dedupe by scope + libraryId, capped. */
 export function mergeRecent(
   existing: readonly RecentEntry[],
   entry: Omit<RecentEntry, 'id' | 'savedAt'> & { id?: string; savedAt?: string }
 ): RecentEntry[] {
-  const nameKey = entry.name.trim().toLocaleLowerCase();
+  const libraryId = entry.libraryId.trim();
   const next: RecentEntry = {
     id: entry.id ?? `recent-${Date.now()}`,
-    name: entry.name.trim() || 'Untitled.bento.json',
+    libraryId,
+    scope: entry.scope,
+    title: entry.title.trim() || 'Untitled Pipeline',
+    fileName: entry.fileName.trim() || `${libraryId}.bento.json`,
     savedAt: entry.savedAt ?? new Date().toISOString(),
-    diagram: entry.diagram,
   };
-  const rest = existing.filter((item) => item.name.trim().toLocaleLowerCase() !== nameKey);
+  const rest = existing.filter(
+    (item) => !(item.scope === next.scope && item.libraryId === next.libraryId)
+  );
   return [next, ...rest].slice(0, MAX_RECENTS);
 }
 
-function readStore(): RecentEntry[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isRecentEntry);
-  } catch {
-    return [];
-  }
-}
-
-function writeStore(entries: readonly RecentEntry[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+function isScope(value: unknown): value is LibraryScope {
+  return value === 'mine' || value === 'shared';
 }
 
 function isRecentEntry(value: unknown): value is RecentEntry {
@@ -47,24 +46,66 @@ function isRecentEntry(value: unknown): value is RecentEntry {
   const row = value as Record<string, unknown>;
   return (
     typeof row.id === 'string' &&
-    typeof row.name === 'string' &&
-    typeof row.savedAt === 'string' &&
-    row.diagram !== null &&
-    typeof row.diagram === 'object' &&
-    Array.isArray((row.diagram as Diagram).stages)
+    typeof row.libraryId === 'string' &&
+    isScope(row.scope) &&
+    typeof row.title === 'string' &&
+    typeof row.fileName === 'string' &&
+    typeof row.savedAt === 'string'
   );
 }
 
-export function listRecents(): RecentEntry[] {
-  return readStore();
+/** Drop the old browser-local recents blob (full diagrams). Safe to call often. */
+export function clearLegacyRecents(): void {
+  try {
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    // Private mode — ignore.
+  }
 }
 
-export function rememberRecent(name: string, diagram: Diagram): RecentEntry[] {
-  const next = mergeRecent(readStore(), { name, diagram });
-  writeStore(next);
-  return next;
+async function readError(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: string };
+    return body.error || `Recents request failed (${res.status}).`;
+  } catch {
+    return `Recents request failed (${res.status}).`;
+  }
 }
 
-export function findRecent(id: string): RecentEntry | null {
-  return readStore().find((entry) => entry.id === id) ?? null;
+/** Load the signed-in user's recent pointers. */
+export async function fetchRecents(): Promise<RecentEntry[]> {
+  const res = await fetch('/api/recents', { credentials: 'same-origin' });
+  if (!res.ok) throw new Error(await readError(res));
+  const body = (await res.json()) as { items?: unknown };
+  return Array.isArray(body.items) ? body.items.filter(isRecentEntry) : [];
+}
+
+/** Replace the signed-in user's recent pointers. */
+export async function saveRecents(
+  entries: readonly RecentEntry[]
+): Promise<RecentEntry[]> {
+  const res = await fetch('/api/recents', {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items: entries.slice(0, MAX_RECENTS) }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  const body = (await res.json()) as { items?: unknown };
+  return Array.isArray(body.items) ? body.items.filter(isRecentEntry) : [];
+}
+
+/** Merge one pointer and persist. */
+export async function rememberRecent(
+  existing: readonly RecentEntry[],
+  entry: Omit<RecentEntry, 'id' | 'savedAt'> & { id?: string; savedAt?: string }
+): Promise<RecentEntry[]> {
+  return saveRecents(mergeRecent(existing, entry));
+}
+
+export function findRecent(
+  entries: readonly RecentEntry[],
+  id: string
+): RecentEntry | null {
+  return entries.find((entry) => entry.id === id) ?? null;
 }

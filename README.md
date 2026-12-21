@@ -48,7 +48,7 @@ bento uses **local username/password** accounts (IdP later). Roles are **Admin**
 | Variable | Purpose |
 |----------|---------|
 | `BENTO_ADMIN_PASSWORD` | On server start, if set: create or reset admin user `marco` with this password (bootstrap + forgotten-password recovery). |
-| `BENTO_DATA_DIR` | Server data root (default `.bento`). Holds `users.json`, `sessions.json`, `users/<id>/` (library, icons, ui.json), and `shared/`. |
+| `BENTO_DATA_DIR` | Server data root (default `.bento`). Holds `users.json`, `sessions.json`, `users/<id>/` (library, icons, ui.json, settings.json, recents.json), and `shared/`. |
 
 Recovery when you forget the admin password:
 

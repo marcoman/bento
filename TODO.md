@@ -29,11 +29,12 @@ North star: a cloud-hosted multi-user service. Near-term work should head that w
 
 ### Multi-user and login
 
-- [ ] **Multi-user phase 1 (independent work).** Same bento instance serves two or more people. Each user has their own identity, diagrams, and prefs. Primary mode is independent work—not live co-editing.
+- [x] **Multi-user phase 1 (independent work).** Same bento instance serves two or more people. Each user has their own identity, diagrams, and prefs. Primary mode is independent work—not live co-editing.
   - **Ownership:** diagrams a user creates are available to that user only. Sharing options come later (separate discussion)—not part of phase 1.
-  - **Preferences:** each user has preferences specific to them (UI, chat model, etc.).
-  - Define what “user” means in storage (home under the server data dir).
-  - Isolate diagram lists, Recents, and chat model prefs per user.
+  - **Preferences:** each user has preferences specific to them (UI, chat model, etc.) via `settings.json`.
+  - User home: `BENTO_DATA_DIR/users/<userId>/` (library, icons, ui.json, settings.json, recents.json).
+  - Recents are per-user library pointers (not browser localStorage diagram blobs).
+  - Solo use is expected for now; teammate traffic can wait.
 - [x] **Login (local) as the phase-1 gate.** Session/login so the shared app can tell users apart before any IdP.
   - Local username/password with Admin/User roles; bootstrap/recover admin `marco` via `BENTO_ADMIN_PASSWORD`.
   - HTTP-only cookie sessions under `BENTO_DATA_DIR` (`users.json` / `sessions.json`).
@@ -60,11 +61,11 @@ North star: a cloud-hosted multi-user service. Near-term work should head that w
 
 ### Workspace and storage
 
-- [ ] **Server-backed workspace.** Treat the server as system of record—not browser downloads.
-  - Configurable root (e.g. `BENTO_DATA_DIR`, default like `/opt/bento/data` on a service host).
-  - Per-user (or per-account) diagram store and a Load/Recents list from that store.
-  - Local folders / Save JSON remain a bridge or export path, not the long-term workspace model.
-  - Related: existing “project browser” and “remember file name after save” items under **Open**.
+- [x] **Server-backed workspace (phase 1).** Treat the server as system of record for Save / Library / Recents.
+  - Configurable root (`BENTO_DATA_DIR`, default `.bento`).
+  - Per-user diagram library + Recents pointers + settings under `users/<id>/`.
+  - File → Open… remains an external import bridge; SVG/HTML export unchanged.
+  - Still open: richer project browser / remember-filename polish under **Open**.
 
 ### Deploy ladder (local → container → cloud)
 

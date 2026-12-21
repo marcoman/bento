@@ -34,6 +34,11 @@ export function getUserUiFile(userId: string): string {
   return path.join(getUserDir(userId), 'ui.json');
 }
 
+/** Recent library pointers for one user (see server/recents.ts). */
+export function getUserRecentsFile(userId: string): string {
+  return path.join(getUserDir(userId), 'recents.json');
+}
+
 /** Diagrams copied into the shared library. */
 export function getSharedLibraryDir(): string {
   return path.join(getDataDir(), 'shared', 'library');

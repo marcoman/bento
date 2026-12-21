@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PILLAR_LABELS } from '../data/capabilities';
 import type { CapabilityPillar } from '../types';
-import type { RecentEntry } from '../ui/recents';
+import { recentMenuLabel, type RecentEntry } from '../ui/recents';
 import { zoomShortcutLabels } from '../ui/zoomShortcuts';
 
 export type ViewOverlayState = {
@@ -189,7 +189,7 @@ export function MenuBar({
                           close();
                         }}
                       >
-                        {entry.name}
+                        {recentMenuLabel(entry)}
                       </button>
                     ))
                   )}
