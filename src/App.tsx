@@ -62,6 +62,7 @@ import {
   zoomIn,
   zoomOut,
 } from './ui/zoom';
+import { zoomShortcutAction } from './ui/zoomShortcuts';
 
 function instantiateTemplate(templateId: string): Diagram {
   const tpl =
@@ -757,9 +758,9 @@ export function App() {
     diagramLayoutRef.current = size;
   }, []);
 
-  const zoomFitWidth = () => setZoomPercent(ZOOM_FIT_WIDTH);
+  const zoomFitWidth = useCallback(() => setZoomPercent(ZOOM_FIT_WIDTH), []);
 
-  const zoomFitScreen = () => {
+  const zoomFitScreen = useCallback(() => {
     const pane = canvasPaneRef.current;
     const { width: contentWidth, height: contentHeight } = diagramLayoutRef.current;
     if (!pane || contentWidth <= 0 || contentHeight <= 0) {
@@ -792,7 +793,29 @@ export function App() {
         contentHeight,
       })
     );
-  };
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    setZoomPercent((z) => zoomIn(z));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setZoomPercent((z) => zoomOut(z));
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = zoomShortcutAction(event);
+      if (!action) return;
+      event.preventDefault();
+      if (action === 'in') handleZoomIn();
+      else if (action === 'out') handleZoomOut();
+      else if (action === 'fitWidth') zoomFitWidth();
+      else zoomFitScreen();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleZoomIn, handleZoomOut, zoomFitWidth, zoomFitScreen]);
 
   return (
     <div className="app-shell">
@@ -825,8 +848,8 @@ export function App() {
               notify('Exported HTML');
             }}
             onClearCanvas={handleClearCanvas}
-            onZoomIn={() => setZoomPercent((z) => zoomIn(z))}
-            onZoomOut={() => setZoomPercent((z) => zoomOut(z))}
+            onZoomIn={handleZoomIn}
+            onZoomOut={handleZoomOut}
             onZoomFitWidth={zoomFitWidth}
             onZoomFitScreen={zoomFitScreen}
             onToggleDrawer={() => setDrawerOpen((open) => !open)}

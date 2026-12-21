@@ -53,7 +53,7 @@ North star: a cloud-hosted multi-user service. Near-term work should head that w
   - User menu (username): Settings placeholder (personal prefs / about me—later); Log out.
   - View overlay toggles (pillars + Key people / Citations / Feedback Loops) live under **View** as checkable items (toolbar cluster later).
   - Validate this with real use before adding an icon toolbar.
-- [ ] **Zoom keyboard shortcuts.** Proper platform shortcuts for zoom in/out/fit (e.g. Ctrl/Cmd + / − / 0 on Linux/macOS/Windows), wired to the same View zoom actions.
+- [x] **Zoom keyboard shortcuts.** Ctrl/Cmd + / − / 0 / 1 → zoom in / out / fit width / fit screen (skipped while typing in inputs).
 - [ ] **Icon toolbar pass 2.** Compact toolbar of frequent actions (icons + a few dropdowns)—not a second home for stage/task editing (drawer keeps that).
   - Likely: open/save/import, zoom, show/hide panel; promote View overlay cluster from the menu into one toolbar group (icon toggles preferred).
   - Do not migrate Diagram / Stage & Tasks / Library / Chat forms into the toolbar. Drawer stays the editor.

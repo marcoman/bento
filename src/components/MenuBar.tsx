@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PILLAR_LABELS } from '../data/capabilities';
 import type { CapabilityPillar } from '../types';
 import type { RecentEntry } from '../ui/recents';
+import { zoomShortcutLabels } from '../ui/zoomShortcuts';
 
 export type ViewOverlayState = {
   enabledPillars: Record<CapabilityPillar, boolean>;
@@ -79,6 +80,7 @@ export function MenuBar({
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [fileFlyout, setFileFlyout] = useState<FileFlyout>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const zoomKeys = zoomShortcutLabels();
 
   useEffect(() => {
     if (!openMenu) return;
@@ -288,6 +290,7 @@ export function MenuBar({
               }}
             >
               Zoom In
+              <span className="menu-shortcut">{zoomKeys.in}</span>
             </button>
             <button
               type="button"
@@ -299,6 +302,7 @@ export function MenuBar({
               }}
             >
               Zoom Out
+              <span className="menu-shortcut">{zoomKeys.out}</span>
             </button>
             <button
               type="button"
@@ -310,6 +314,7 @@ export function MenuBar({
               }}
             >
               Fit to Width
+              <span className="menu-shortcut">{zoomKeys.fitWidth}</span>
             </button>
             <button
               type="button"
@@ -321,7 +326,9 @@ export function MenuBar({
               }}
             >
               Fit to Screen
-              <span className="menu-shortcut">{Math.round(zoomPercent)}%</span>
+              <span className="menu-shortcut">
+                {zoomKeys.fitScreen} · {Math.round(zoomPercent)}%
+              </span>
             </button>
             <div className="menu-separator" role="separator" />
             {PILLAR_ORDER.map((pillar) => {
