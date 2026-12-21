@@ -7,6 +7,7 @@ export type StoredUser = {
   passwordHash: string;
   createdAt: string;
   updatedAt: string;
+  loginCount?: number;
 };
 
 export type PublicUser = {
@@ -15,6 +16,7 @@ export type PublicUser = {
   role: Role;
   createdAt: string;
   updatedAt: string;
+  loginCount: number;
 };
 
 export type StoredSession = {
@@ -41,5 +43,6 @@ export function toPublicUser(user: StoredUser): PublicUser {
     role: user.role,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+    loginCount: typeof user.loginCount === 'number' ? user.loginCount : 0,
   };
 }

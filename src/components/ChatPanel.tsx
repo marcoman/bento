@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { formatElapsed } from '../chat/duration';
-import { ChatMessage, listChatModels, ollamaProvider, type ChatModelChoice } from '../chat/provider';
+import { ChatMessage, listChatModels, ollamaProvider } from '../chat/provider';
 import { makeId } from '../data/library';
 import { SAMPLE_PROMPTS } from '../data/samplePrompts';
 import { Diagram } from '../types';
-import { resolveChatModel, writePreferredChatModel } from '../ui/chatPrefs';
+import { resolveChatModel } from '../ui/chatPrefs';
+import { fetchSettings } from '../ui/settings';
 
 interface ChatPanelProps {
   diagram: Diagram;
@@ -17,16 +18,13 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   onApplyDiagram,
   onNotify,
 }) => {
-  const [models, setModels] = useState<ChatModelChoice[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>('');
-  const [loadingModels, setLoadingModels] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [captureTranscripts, setCaptureTranscripts] = useState(false);
   const [inputHeight, setInputHeight] = useState(84);
 
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -48,25 +46,21 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   };
 
   const refreshModels = async () => {
-    setLoadingModels(true);
     setModelError(null);
     try {
-      const list = await listChatModels();
-      setModels(list);
+      const [list, settings] = await Promise.all([listChatModels(), fetchSettings()]);
       const ids = list.map((choice) => choice.id);
-      const nextModel =
-        selectedModel && ids.includes(selectedModel)
-          ? selectedModel
-          : resolveChatModel(ids);
+      const nextModel = resolveChatModel(ids, settings.chatModel || null);
       setSelectedModel(nextModel);
-      if (nextModel) writePreferredChatModel(nextModel);
       if (list.length === 0) {
         setModelError(
           'No chat models. Start Ollama, or export ANTHROPIC_API_KEY or AWS_ACCESS_KEY / AWS_SECRET_ACCESS_KEY and restart the dev server.'
         );
+      } else if (!nextModel) {
+        setModelError('Choose a language model in Settings.');
       }
-    } finally {
-      setLoadingModels(false);
+    } catch (err) {
+      setModelError(err instanceof Error ? err.message : 'Could not load chat settings.');
     }
   };
 
@@ -82,7 +76,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const prompt = input.trim();
-    if (!prompt || sending || !selectedModel) return;
+    if (!prompt || sending) return;
 
     const userMsg: ChatMessage = {
       id: makeId('msg'),
@@ -98,12 +92,21 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     setSendError(null);
 
     try {
+      const [list, settings] = await Promise.all([listChatModels(), fetchSettings()]);
+      const model = resolveChatModel(
+        list.map((choice) => choice.id),
+        settings.chatModel || null
+      );
+      if (!model) {
+        throw new Error('Choose a language model in Settings.');
+      }
+      setSelectedModel(model);
       const result = await ollamaProvider.sendMessage({
-        model: selectedModel,
+        model,
         history: messages,
         userPrompt: prompt,
         currentDiagram: diagram,
-        captureTranscript: captureTranscripts,
+        captureTranscript: settings.saveTranscripts,
       });
 
       onApplyDiagram(result.diagram);
@@ -136,44 +139,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
 
   return (
     <div className="chat-panel">
-      <div className="chat-header">
-        <div className="chat-model-row">
-          <select
-            className="select-input"
-            aria-label="Chat model"
-            value={selectedModel}
-            disabled={loadingModels || models.length === 0}
-            onChange={(e) => {
-              const value = e.target.value;
-              setSelectedModel(value);
-              writePreferredChatModel(value);
-            }}
-            style={{ flex: 1 }}
-          >
-            {models.length === 0 ? (
-              <option value="">
-                {loadingModels ? 'Checking models...' : 'No chat models'}
-              </option>
-            ) : (
-              models.map((choice) => (
-                <option key={choice.id} value={choice.id}>
-                  {choice.label}
-                </option>
-              ))
-            )}
-          </select>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => void refreshModels()}
-            disabled={loadingModels}
-          >
-            Refresh
-          </button>
+      {modelError && (
+        <div className="chat-header">
+          <p className="chat-error">{modelError}</p>
         </div>
-
-        {modelError && <p className="chat-error">{modelError}</p>}
-      </div>
+      )}
 
       <div className="chat-messages">
         {messages.length === 0 ? (
@@ -284,19 +254,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             >
               Clear chat
             </button>
-            <label className="chat-capture-toggle" title="Write prompts and raw replies to logs/llm-transcripts.jsonl (gitignored)">
-              <input
-                type="checkbox"
-                checked={captureTranscripts}
-                onChange={(e) => setCaptureTranscripts(e.target.checked)}
-              />
-              Save transcripts
-            </label>
           </div>
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={sending || !input.trim() || !selectedModel}
+            disabled={sending || !input.trim()}
           >
             {sending ? 'Thinking...' : 'Send'}
           </button>

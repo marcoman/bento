@@ -3,11 +3,6 @@ import { PILLAR_LABELS } from '../data/capabilities';
 import type { CapabilityPillar } from '../types';
 import type { RecentEntry } from '../ui/recents';
 
-export interface MenuTemplateOption {
-  id: string;
-  name: string;
-}
-
 export type ViewOverlayState = {
   enabledPillars: Record<CapabilityPillar, boolean>;
   showPeople: boolean;
@@ -16,21 +11,21 @@ export type ViewOverlayState = {
 };
 
 type OpenMenu = 'file' | 'view' | 'help' | null;
-type FileFlyout = 'template' | 'recents' | null;
+type FileFlyout = 'recents' | null;
 
 const PILLAR_ORDER = Object.keys(PILLAR_LABELS) as CapabilityPillar[];
 
 export interface MenuBarProps {
-  templates: readonly MenuTemplateOption[];
   recents: readonly RecentEntry[];
   drawerOpen: boolean;
   zoomPercent: number;
   viewOverlays: ViewOverlayState;
   onOpen: () => void;
-  onTemplate: (templateId: string) => void;
+  onLibrary: () => void;
   onRecent: (recentId: string) => void;
   onImport: () => void;
   onSave: () => void;
+  onShare: () => void;
   onExportSvg: () => void;
   onExportHtml: () => void;
   onClearCanvas: () => void;
@@ -57,16 +52,16 @@ export interface AccountMenuProps {
  * View holds zoom, panel, and canvas overlay toggles (pillars + people/citations/loops).
  */
 export function MenuBar({
-  templates,
   recents,
   drawerOpen,
   zoomPercent,
   viewOverlays,
   onOpen,
-  onTemplate,
+  onLibrary,
   onRecent,
   onImport,
   onSave,
+  onShare,
   onExportSvg,
   onExportHtml,
   onClearCanvas,
@@ -144,6 +139,17 @@ export function MenuBar({
             >
               Open…
             </button>
+            <button
+              type="button"
+              className="menu-item"
+              role="menuitem"
+              onClick={() => {
+                onLibrary();
+                close();
+              }}
+            >
+              Library…
+            </button>
             <div
               className="menu-item-wrap has-flyout"
               onMouseEnter={() => setFileFlyout('recents')}
@@ -188,45 +194,6 @@ export function MenuBar({
                 </div>
               )}
             </div>
-            <div
-              className="menu-item-wrap has-flyout"
-              onMouseEnter={() => setFileFlyout('template')}
-              onFocus={() => setFileFlyout('template')}
-            >
-              <button
-                type="button"
-                className="menu-item"
-                role="menuitem"
-                aria-haspopup="menu"
-                aria-expanded={fileFlyout === 'template'}
-                onClick={() =>
-                  setFileFlyout((value) => (value === 'template' ? null : 'template'))
-                }
-              >
-                From Template
-                <span className="menu-caret" aria-hidden="true">
-                  ›
-                </span>
-              </button>
-              {fileFlyout === 'template' && (
-                <div className="menu-flyout" role="menu" aria-label="From Template">
-                  {templates.map((template) => (
-                    <button
-                      key={template.id}
-                      type="button"
-                      className="menu-item"
-                      role="menuitem"
-                      onClick={() => {
-                        onTemplate(template.id);
-                        close();
-                      }}
-                    >
-                      {template.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
             <button
               type="button"
               className="menu-item"
@@ -248,7 +215,18 @@ export function MenuBar({
                 close();
               }}
             >
-              Save JSON
+              Save
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              role="menuitem"
+              onClick={() => {
+                onShare();
+                close();
+              }}
+            >
+              Share
             </button>
             <button
               type="button"
@@ -447,7 +425,7 @@ export function MenuBar({
   );
 }
 
-/** Account menu for the topbar-right: Settings (placeholder) + Log out. */
+/** Account menu for the topbar-right: Settings + Log out. */
 export function AccountMenu({ username, onSettings, onLogout }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -493,15 +471,12 @@ export function AccountMenu({ username, onSettings, onLogout }: AccountMenuProps
               type="button"
               className="menu-item"
               role="menuitem"
-              disabled
-              title="Personal preferences — coming soon"
               onClick={() => {
                 onSettings();
                 setOpen(false);
               }}
             >
               Settings…
-              <span className="menu-shortcut">Soon</span>
             </button>
             <div className="menu-separator" role="separator" />
             <button

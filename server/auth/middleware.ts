@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Middleware } from '../http';
 import { bootstrapAdminFromEnv } from './bootstrap';
 import { hashPassword, verifyPassword } from './password';
+import { setRequestUser } from './request';
 import {
   countAdmins,
   createSession,
@@ -12,6 +13,7 @@ import {
   findUserByUsername,
   loadUsers,
   newId,
+  recordLogin,
   saveUsers,
 } from './store';
 import {
@@ -125,9 +127,11 @@ async function handleLogin(req: Req, res: Res): Promise<void> {
     return;
   }
 
+  recordLogin(user.id);
   const session = createSession(user.id);
   setSessionCookie(res, session.id);
-  sendJson(res, 200, { user: toPublicUser(user) });
+  const updated = findUserById(loadUsers(), user.id) ?? user;
+  sendJson(res, 200, { user: toPublicUser(updated) });
 }
 
 function handleLogout(req: Req, res: Res): void {
@@ -184,6 +188,7 @@ async function createUser(req: Req, res: Res): Promise<void> {
     passwordHash: hashPassword(password),
     createdAt: now,
     updatedAt: now,
+    loginCount: 0,
   };
   users.push(user);
   saveUsers(users);
@@ -291,6 +296,7 @@ export function createAuthMiddleware(): Middleware {
     }
 
     const auth = resolveAuth(req);
+    if (auth) setRequestUser(req, auth);
 
     if (url === '/api/auth/me' && method === 'GET') {
       handleMe(auth, res);

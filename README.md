@@ -37,6 +37,8 @@ npm run dev
 
 Open the local URL printed by Vite (typically `http://localhost:5173`). Sign in as **`marco`** with that password. After the first successful boot, unset `BENTO_ADMIN_PASSWORD` so a leftover export does not keep resetting the admin password on every restart.
 
+**File → Save** writes the current diagram into your workspace library. **File → Library…** lists **Mine**, **Shared**, and **Templates**. Template cards are named `Template: …`. Click a card to preview, then **Open**. Opening a template starts a new unsaved diagram. **File → Share** copies a saved diagram, and its icon, into the shared library. A non-empty canvas asks before a load replaces it. **File → Open…** still loads an external `.bento.json` file. Upload a company logo once; it stays in your `icons/` folder for the next diagram.
+
 > After a `git pull`, run `npm install` again if dependencies changed (missing-module errors are usually that).
 
 ### Local login and data directory
@@ -46,7 +48,7 @@ bento uses **local username/password** accounts (IdP later). Roles are **Admin**
 | Variable | Purpose |
 |----------|---------|
 | `BENTO_ADMIN_PASSWORD` | On server start, if set: create or reset admin user `marco` with this password (bootstrap + forgotten-password recovery). |
-| `BENTO_DATA_DIR` | Server data root (default `.bento`). Holds `users.json`, `sessions.json`, and `ui.json`. |
+| `BENTO_DATA_DIR` | Server data root (default `.bento`). Holds `users.json`, `sessions.json`, `users/<id>/` (library, icons, ui.json), and `shared/`. |
 
 Recovery when you forget the admin password:
 
@@ -56,13 +58,13 @@ export BENTO_ADMIN_PASSWORD='new-temporary-password'
 # sign in as marco, then unset BENTO_ADMIN_PASSWORD
 ```
 
-Admins manage other users from the inspector **Users** tab (add, delete, change role, reset password).
+Open **Settings…** from the account menu. Each user can save a light/dark preference (the canvas does not change yet), the chat language model, and whether chat writes transcripts. Admins also get a **Users** tab: add, delete, change role, reset password, and see each account’s successful login count.
 
 ### Chat: environment variables (preferred)
 
 bento’s cloud providers are configured only by env vars in the shell that runs `npm run dev`.
 
-| Provider | Variables | Models in the picker |
+| Provider | Variables | Models in Settings |
 |----------|-----------|----------------------|
 | Anthropic | `ANTHROPIC_API_KEY` | Claude Haiku 5.5, Sonnet 5, Sonnet 5.5 |
 | Bedrock | `AWS_ACCESS_KEY_ID` (or `AWS_ACCESS_KEY`), `AWS_SECRET_ACCESS_KEY`, optional `AWS_SESSION_TOKEN`, optional `AWS_REGION` (default `us-east-1`) | Qwen3 32B, Qwen3 Coder 30B |
@@ -83,7 +85,7 @@ export AWS_SECRET_ACCESS_KEY=...
 npm run dev
 ```
 
-You can put stable exports in `~/.zshrc`. Open the **Chat** tab, pick a model, and describe the pipeline. Changes auto-apply with **Undo change**.
+You can put stable exports in `~/.zshrc`. Pick a model in **Settings…**, then open the **Chat** tab and describe the pipeline. Changes auto-apply with **Undo change**.
 
 ### Chat: Bedrock via SSO (fills the same env vars)
 
@@ -111,7 +113,7 @@ alias bedrock-login='source ~/code/bento/scripts/aws-bedrock-env.zsh --login'
 
 1. Install and start [Ollama](https://ollama.com/): `ollama serve`
 2. Pull a chat model: `ollama pull qwen2.5:7b`
-3. Restart or start `npm run dev`; local models appear in the Chat picker alongside any cloud providers whose env vars are set.
+3. Restart or start `npm run dev`; local models appear in the Settings model list alongside any cloud providers whose env vars are set.
 
 ### Other Commands
 
@@ -129,7 +131,7 @@ Two owners. Your user owns the git checkout and runs the build. The system user 
   bin/bento                 # start script
   node/                     # Node 22 copied at deploy time
   app/                      # built UI, server, production node_modules
-  data/                     # users, sessions, ui.json
+  data/                     # users, sessions, per-user workspaces, shared/
   logs/                     # llm-perf.jsonl and llm-transcripts.jsonl
   bento.env                 # port, paths, admin bootstrap, API keys. Mode 600.
 ```

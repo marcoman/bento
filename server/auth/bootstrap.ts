@@ -37,6 +37,7 @@ export function bootstrapAdminFromEnv(): void {
     passwordHash: hashPassword(password),
     createdAt: now,
     updatedAt: now,
+    loginCount: 0,
   };
   users.push(user);
   saveUsers(users);

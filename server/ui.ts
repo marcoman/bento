@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseUiState, serializeUiState } from '../src/ui/panels';
-import { getDataDir } from './dataDir';
+import { requestUser } from './auth/request';
 import type { Middleware } from './http';
+import { getUserUiFile, migrateLegacyWorkspace } from './workspace';
 
-/** Read and write ui.json under BENTO_DATA_DIR. */
+/** Read and write ui.json in the signed-in user's folder. */
 export function createUiMiddleware(): Middleware {
   const send = (res: Parameters<Middleware>[1], body: string): void => {
     res.setHeader('Content-Type', 'application/json');
@@ -17,7 +18,14 @@ export function createUiMiddleware(): Middleware {
       next();
       return;
     }
-    const file = path.join(getDataDir(), 'ui.json');
+    const user = requestUser(req);
+    if (!user) {
+      res.statusCode = 401;
+      send(res, JSON.stringify({ error: 'Not authenticated.' }));
+      return;
+    }
+    migrateLegacyWorkspace();
+    const file = getUserUiFile(user.id);
     if (req.method === 'GET') {
       let text = '{"collapsed":[]}';
       try {

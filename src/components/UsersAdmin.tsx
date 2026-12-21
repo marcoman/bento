@@ -158,8 +158,7 @@ export function UsersAdmin() {
         </div>
       </form>
 
-      <h3 className="users-admin-heading">Users</h3>
-      <ul className="users-admin-list">
+      <ul className="users-admin-list" aria-label="Users">
         {users.map((user) => {
           const isLastAdmin = user.role === 'admin' && adminCount <= 1;
           return (
@@ -169,6 +168,9 @@ export function UsersAdmin() {
                 {user.id === me.id && (
                   <span className="users-admin-you">you</span>
                 )}
+                <span className="users-admin-logins">
+                  {user.loginCount} {user.loginCount === 1 ? 'login' : 'logins'}
+                </span>
               </div>
               <div className="users-admin-row">
                 <select

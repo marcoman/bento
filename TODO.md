@@ -38,6 +38,7 @@ North star: a cloud-hosted multi-user service. Near-term work should head that w
   - Local username/password with Admin/User roles; bootstrap/recover admin `marco` via `BENTO_ADMIN_PASSWORD`.
   - HTTP-only cookie sessions under `BENTO_DATA_DIR` (`users.json` / `sessions.json`).
   - Admin Users UI: add / delete / change role / reset password.
+  - [ ] Paginate the Settings **Users** list when there are more than N users. N=7.
   - Still open: invite codes; IdP (Google/Okta) remains aspirational below.
   - Do not block phase 1 on Google/Okta.
 - [ ] **Authentication (aspirational).** After local login works, add Google and/or Okta (or similar) as the production IdP path.

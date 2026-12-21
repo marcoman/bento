@@ -39,7 +39,21 @@ export function newId(prefix: string): string {
 
 export function loadUsers(): StoredUser[] {
   const raw = readJsonFile<unknown>(usersPath(), []);
-  return Array.isArray(raw) ? (raw as StoredUser[]) : [];
+  if (!Array.isArray(raw)) return [];
+  return (raw as StoredUser[]).map((user) => ({
+    ...user,
+    loginCount: typeof user.loginCount === 'number' ? user.loginCount : 0,
+  }));
+}
+
+/** Count one successful username/password login. */
+export function recordLogin(userId: string): void {
+  const users = loadUsers();
+  const user = findUserById(users, userId);
+  if (!user) return;
+  user.loginCount = (user.loginCount ?? 0) + 1;
+  user.updatedAt = new Date().toISOString();
+  saveUsers(users);
 }
 
 export function saveUsers(users: StoredUser[]): void {

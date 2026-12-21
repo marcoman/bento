@@ -9,4 +9,5 @@ export type AuthUser = {
 export type PublicUser = AuthUser & {
   createdAt: string;
   updatedAt: string;
+  loginCount: number;
 };

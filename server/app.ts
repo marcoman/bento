@@ -3,8 +3,11 @@ import { createAnthropicMiddleware } from './anthropic';
 import { createAuthMiddleware } from './auth/middleware';
 import { createBedrockMiddleware } from './bedrock';
 import { runMiddleware, type Middleware } from './http';
+import { createIconsMiddleware } from './icons';
+import { createLibraryMiddleware } from './library';
 import { createLlmLogMiddleware } from './llmLog';
 import { createOllamaMiddleware } from './ollama';
+import { createSettingsMiddleware } from './settings';
 import { createStaticMiddleware } from './static';
 import { createUiMiddleware } from './ui';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -13,7 +16,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 export function createApiMiddleware(): Middleware[] {
   return [
     createAuthMiddleware(),
+    createLibraryMiddleware(),
+    createIconsMiddleware(),
     createUiMiddleware(),
+    createSettingsMiddleware(),
     createLlmLogMiddleware(),
     createBedrockMiddleware(),
     createAnthropicMiddleware(),

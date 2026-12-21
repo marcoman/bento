@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth/AuthContext';
 import { AboutDialog } from './components/AboutDialog';
+import { LibraryDialog } from './components/LibraryDialog';
 import { ChatPanel } from './components/ChatPanel';
 import { DiagramCanvas } from './components/DiagramCanvas';
 import { DrawerSection } from './components/DrawerSection';
 import { PersonField } from './components/PersonField';
 import { ImportDialog } from './components/ImportDialog';
 import { AccountMenu, MenuBar } from './components/MenuBar';
-import { UsersAdmin } from './components/UsersAdmin';
+import { SettingsDialog } from './components/SettingsDialog';
 import { CAPABILITIES } from './data/capabilities';
 import {
   POV_PROGRESS_OPTIONS,
@@ -35,12 +36,22 @@ import {
 } from './types';
 import { appendImportedStages, importedToDiagram } from './import/toDiagram';
 import {
-  diagramJsonFileName,
   exportDiagramHtml,
   exportDiagramSvg,
   parseDiagramJson,
-  saveDiagramJson,
 } from './utils/export';
+import {
+  fetchIconDataUrl,
+  fetchIconNames,
+  saveIcon,
+  storedIconName,
+} from './ui/icons';
+import {
+  fetchLibraryDiagram,
+  saveLibraryDiagram,
+  shareLibraryDiagram,
+  type LibraryScope,
+} from './ui/library';
 import { inspectorTabAfterStageSelect, type InspectorTab } from './ui/inspector';
 import { resolvePersonEntry } from './ui/people';
 import { collapsedAfterToggle, PanelId, parseUiState, serializeUiState } from './ui/panels';
@@ -78,6 +89,11 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [libraryId, setLibraryId] = useState<string | null>(null);
+  const [libraryScope, setLibraryScope] = useState<LibraryScope | null>(null);
+  const [iconNames, setIconNames] = useState<string[]>([]);
   const [zoomPercent, setZoomPercent] = useState(ZOOM_FIT_WIDTH);
   const [recents, setRecents] = useState<RecentEntry[]>(() => listRecents());
   const [drawerWidth, setDrawerWidth] = useState(360);
@@ -151,6 +167,10 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    refreshIconNames();
+  }, []);
+
   const togglePanel = (id: PanelId): void => {
     setCollapsedPanels((prev) => {
       const collapsed = collapsedAfterToggle([...prev], id);
@@ -172,8 +192,6 @@ export function App() {
     window.setTimeout(() => setStatusMsg(null), 2600);
   };
 
-  // TODO: Confirm a clear, a template reload, or a load that would drop unsaved work.
-  // Keep the prompt short. The common path should stay fast.
   const handleClearCanvas = () => {
     const ok = window.confirm(
       'Clear the canvas? This removes all stages and feedback loops so you can start from scratch.'
@@ -192,7 +210,15 @@ export function App() {
     setLogoDataUrl(null);
     setSelectedStageId(null);
     setInspectorTab('diagram');
+    setLibraryId(null);
+    setLibraryScope(null);
     notify('Canvas cleared');
+  };
+
+  /** A non-empty canvas asks before a load replaces it. An empty canvas does not. */
+  const confirmReplaceCanvas = (): boolean => {
+    if (diagram.stages.length === 0) return true;
+    return window.confirm('Replace the current diagram?');
   };
 
   const toggleStageTool = (stageId: string, toolId: string) => {
@@ -604,23 +630,47 @@ export function App() {
     }));
   };
 
-  const applyLoadedDiagram = (loaded: Diagram, label: string) => {
-    setLogoDataUrl((current) =>
-      loaded.logoFile && loaded.logoFile === diagram.logoFile ? current : null
-    );
+  const refreshIconNames = () => {
+    void fetchIconNames('mine')
+      .then(setIconNames)
+      .catch(() => setIconNames([]));
+  };
+
+  const loadDiagramLogo = (logoFile: string | undefined, scope: LibraryScope | 'mine') => {
+    if (!logoFile) {
+      setLogoDataUrl(null);
+      return;
+    }
+    void fetchIconDataUrl(logoFile, scope === 'shared' ? 'shared' : 'mine')
+      .then((dataUrl) => setLogoDataUrl(dataUrl))
+      .catch(() => setLogoDataUrl(null));
+  };
+
+  const applyLoadedDiagram = (
+    loaded: Diagram,
+    label: string,
+    scope: LibraryScope | 'mine' = 'mine'
+  ) => {
     setDiagram(loaded);
     setSelectedStageId(loaded.stages[0]?.id ?? null);
     if (loaded.stages.length === 0) setInspectorTab('diagram');
+    loadDiagramLogo(loaded.logoFile, scope);
     notify(label);
   };
 
   const handleLoadJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!confirmReplaceCanvas()) {
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const loaded = parseDiagramJson(String(reader.result));
+        setLibraryId(null);
+        setLibraryScope(null);
         setRecents(rememberRecent(file.name, loaded));
         applyLoadedDiagram(loaded, `Loaded ${file.name}`);
       } catch (err) {
@@ -633,8 +683,12 @@ export function App() {
 
   const loadPipelineTemplate = (nextTemplateId: string) => {
     if (!nextTemplateId) return;
+    if (!confirmReplaceCanvas()) return;
     const next = instantiateTemplate(nextTemplateId);
     setLogoDataUrl(null);
+    setLibraryId(null);
+    setLibraryScope(null);
+    setLibraryOpen(false);
     setDiagram(next);
     setSelectedStageId(next.stages[0]?.id ?? null);
     notify(`Loaded template "${next.title}"`);
@@ -647,15 +701,56 @@ export function App() {
       notify('That recent file is no longer available.');
       return;
     }
+    if (!confirmReplaceCanvas()) return;
+    setLibraryId(null);
+    setLibraryScope(null);
     setRecents(rememberRecent(entry.name, entry.diagram));
     applyLoadedDiagram(entry.diagram, `Loaded ${entry.name}`);
   };
 
+  const openLibraryDiagram = (id: string, scope: LibraryScope) => {
+    if (!confirmReplaceCanvas()) return;
+    void fetchLibraryDiagram(id, scope)
+      .then((diagramJson) => {
+        const loaded = parseDiagramJson(JSON.stringify(diagramJson));
+        setLibraryId(id);
+        setLibraryScope(scope);
+        setLibraryOpen(false);
+        setRecents(rememberRecent(`${id}.bento.json`, loaded));
+        applyLoadedDiagram(loaded, `Loaded ${loaded.title}`, scope);
+      })
+      .catch((err: unknown) => {
+        notify(err instanceof Error ? err.message : 'Could not open that diagram.');
+      });
+  };
+
   const saveJson = () => {
-    const name = diagramJsonFileName(diagram);
-    saveDiagramJson(diagram);
-    setRecents(rememberRecent(name, diagram));
-    notify(`Saved ${name}`);
+    const saveIntoMine = async (): Promise<void> => {
+      if (libraryScope === 'shared' && diagram.logoFile && logoDataUrl) {
+        await saveIcon(diagram.logoFile, logoDataUrl);
+      }
+      const item = await saveLibraryDiagram(libraryId, diagram);
+      setLibraryId(item.id);
+      setLibraryScope('mine');
+      setRecents(rememberRecent(item.fileName, diagram));
+      refreshIconNames();
+      notify(`Saved ${item.title}`);
+    };
+    void saveIntoMine().catch((err: unknown) => {
+      notify(err instanceof Error ? err.message : 'Could not save the diagram.');
+    });
+  };
+
+  const shareCurrent = () => {
+    if (!libraryId || libraryScope !== 'mine') {
+      notify('Save to your library before sharing.');
+      return;
+    }
+    void shareLibraryDiagram(libraryId)
+      .then((item) => notify(`Shared ${item.title}`))
+      .catch((err: unknown) => {
+        notify(err instanceof Error ? err.message : 'Could not share the diagram.');
+      });
   };
 
   const handleLayoutSize = useCallback((size: { width: number; height: number }) => {
@@ -706,7 +801,6 @@ export function App() {
         <div className="topbar-left">
           <span className="brand">bento</span>
           <MenuBar
-            templates={PIPELINE_TEMPLATES}
             recents={recents}
             drawerOpen={drawerOpen}
             zoomPercent={zoomPercent}
@@ -717,10 +811,11 @@ export function App() {
               showFeedbackLoop: diagram.options.showFeedbackLoop,
             }}
             onOpen={() => fileInputRef.current?.click()}
-            onTemplate={loadPipelineTemplate}
+            onLibrary={() => setLibraryOpen(true)}
             onRecent={loadRecentEntry}
             onImport={() => setImportOpen(true)}
             onSave={saveJson}
+            onShare={shareCurrent}
             onExportSvg={() => {
               exportDiagramSvg(diagram, svgRef.current);
               notify('Exported SVG');
@@ -774,7 +869,7 @@ export function App() {
         <div className="topbar-right">
           <AccountMenu
             username={user.username}
-            onSettings={() => notify('Settings coming soon')}
+            onSettings={() => setSettingsOpen(true)}
             onLogout={() => {
               void logout();
             }}
@@ -785,6 +880,14 @@ export function App() {
       {statusMsg && <div className="toast">{statusMsg}</div>}
 
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <LibraryDialog
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        onOpen={openLibraryDiagram}
+        onOpenTemplate={loadPipelineTemplate}
+        onNotify={notify}
+      />
 
       <ImportDialog
         open={importOpen}
@@ -797,6 +900,10 @@ export function App() {
               ? appendImportedStages(diagram, pipeline)
               : importedToDiagram(pipeline);
           const next = diagram.logoFile ? { ...built, logoFile: diagram.logoFile } : built;
+          if (!(append && previousCount > 0)) {
+            setLibraryId(null);
+            setLibraryScope(null);
+          }
           setDiagram(next);
           const selectedIndex = append && previousCount > 0 ? previousCount : 0;
           setSelectedStageId(next.stages[selectedIndex]?.id ?? null);
@@ -966,15 +1073,6 @@ export function App() {
             >
               Chat
             </button>
-            {user.role === 'admin' && (
-              <button
-                type="button"
-                className={`tab-btn ${inspectorTab === 'users' ? 'is-active' : ''}`}
-                onClick={() => setInspectorTab('users')}
-              >
-                Users
-              </button>
-            )}
           </div>
 
           <div className="inspector-body" hidden={!panelsReady}>
@@ -1035,6 +1133,11 @@ export function App() {
                         notify('The logo needs to be an image.');
                         return;
                       }
+                      const stored = storedIconName(file.name);
+                      if (!stored) {
+                        notify('The logo needs to be a PNG, JPEG, SVG, or WebP file.');
+                        return;
+                      }
                       const reader = new FileReader();
                       reader.onload = () => {
                         const result = typeof reader.result === 'string' ? reader.result : '';
@@ -1042,18 +1145,51 @@ export function App() {
                           notify('The logo needs to be an image.');
                           return;
                         }
-                        setLogoDataUrl(result);
-                        setDiagram((prev) => ({ ...prev, logoFile: file.name }));
-                        notify(`Logo set to ${file.name}`);
+                        void saveIcon(stored, result)
+                          .then(() => {
+                            setLogoDataUrl(result);
+                            setDiagram((prev) => ({ ...prev, logoFile: stored }));
+                            refreshIconNames();
+                            notify(`Logo set to ${stored}`);
+                          })
+                          .catch((err: unknown) => {
+                            notify(err instanceof Error ? err.message : 'Could not save that icon.');
+                          });
                       };
                       reader.readAsDataURL(file);
                     }}
                   />
                 </div>
+                {iconNames.length > 0 && (
+                  <label className="field">
+                    <span>Saved icons</span>
+                    <select
+                      className="text-input"
+                      value={diagram.logoFile && iconNames.includes(diagram.logoFile) ? diagram.logoFile : ''}
+                      onChange={(e) => {
+                        const name = e.target.value;
+                        if (!name) {
+                          setLogoDataUrl(null);
+                          setDiagram((prev) => ({ ...prev, logoFile: undefined }));
+                          return;
+                        }
+                        setDiagram((prev) => ({ ...prev, logoFile: name }));
+                        loadDiagramLogo(name, 'mine');
+                      }}
+                    >
+                      <option value="">Choose a saved icon</option>
+                      {iconNames.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <p className="field-hint">
                   {diagram.logoFile && !logoDataUrl
-                    ? `${diagram.logoFile} is named on this diagram. Choose that file to show it.`
-                    : 'The logo sits beside the eyebrow. The diagram file stores the name, not the image.'}
+                    ? `${diagram.logoFile} is named on this diagram. Upload it or choose it from saved icons.`
+                    : 'The logo is stored in your workspace. The diagram keeps the file name.'}
                 </p>
                 <label className="field">
                   <span>Title</span>
@@ -1969,9 +2105,6 @@ export function App() {
               />
             )}
 
-            {inspectorTab === 'users' && user.role === 'admin' && (
-              <UsersAdmin />
-            )}
           </div>
           </div>
           )}
