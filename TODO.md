@@ -7,21 +7,24 @@
 ## Open
 
 - [ ] Remember the file name after the first save, and write the next save to that same file.
-- [ ] Confirm a clear, a template reload, or a load that would drop unsaved work. Keep the prompt short so the common path stays fast.
+- [x] Confirm a clear, a template reload, or a load that would drop unsaved work. Keep the prompt short so the common path stays fast.
 - [ ] Find more open-source or public pipeline examples to import, or to add under `reference/`.
 - [ ] Export to a shared drive (Google Drive, OneDrive, etc.)
 - [ ] Add support to identify context, and render a context view
 - [ ] Evaluate Fork stage type (2+ parallel branches) if needed beyond parallel stage tasks
 - [ ] Export to PDF
-- [ ] Enhanced file load with a project browser. Organize files into projects per customer, with each customer's icons and assets stored in that customer's folder.
 - [ ] Suggest LaunchDarkly capabilities for an existing pipeline. Customers may arrive with a standard CI/CD model and no LaunchDarkly awareness, so bento should propose where capabilities fit.
 - [ ] Evaluate fine-grained LaunchDarkly governance concepts (teams, roles, API tokens, and flag lifecycle policies) — deferred until we decide whether they belong on pipeline diagrams.
 - [ ] Evaluate what it means to run in a cloud environment with respect to Ollama (not likely) and AWS Bedrock + Anthropic keys. Increased usage is the real driver for running 24/7.
-- [ ] Evaluate what we require to run as a local service on Linux (`systemctl` / user service).
+- [x] Evaluate what we require to run as a local service on Linux (`systemctl` / user service). See `scripts/install-service.sh`, `scripts/deploy.sh`, and README.
 - [ ] Consider running as a local service on macOS (`launchd` / `launchctl`), analogous to Linux systemd.
 - [ ] Add an MCP integration from the application into Glean so bento can pull account/POV context directly and eliminate today’s cut-and-paste workflow.
-- [ ] Create `build-and-deploy.sh` scripts to package the solution into the respective service layout (`systemctl` on Linux, `launchd` on macOS). Very likely a user service. See **Product direction** (local service → container → cloud).
+- [x] Linux package/deploy scripts for the systemd service layout (`scripts/build.sh`, `scripts/deploy.sh`, `scripts/install-service.sh`). macOS `launchd` packaging still open (see below).
 - [x] Migrate About versioning from git SHA to npm semver (`npm version`); show `package.json` version as primary and keep SHA as build metadata. See README “Versioning”.
+
+## Won't do
+
+- [x] ~~Enhanced file load with a project browser (per-customer folders).~~ Superseded by per-user Library + icons under `BENTO_DATA_DIR/users/<id>/`.
 
 ## Product direction
 
@@ -55,8 +58,9 @@ North star: a cloud-hosted multi-user service. Near-term work should head that w
   - View overlay toggles (pillars + Key people / Citations / Feedback Loops) live under **View** as checkable items (toolbar cluster later).
   - Validate this with real use before adding an icon toolbar.
 - [x] **Zoom keyboard shortcuts.** Ctrl/Cmd + / − / 0 / 1 → zoom in / out / fit width / fit screen (skipped while typing in inputs).
-- [ ] **Icon toolbar pass 2.** Compact toolbar of frequent actions (icons + a few dropdowns)—not a second home for stage/task editing (drawer keeps that).
-  - Likely: open/save/import, zoom, show/hide panel; promote View overlay cluster from the menu into one toolbar group (icon toggles preferred).
+- [x] **Icon toolbar pass 2.** Compact toolbar of frequent actions (icons + a few dropdowns)—not a second home for stage/task editing (drawer keeps that).
+  - View overlay cluster: pillars + Key people / Citations / Feedback Loops as icon toggles under the menu bar (initials FM/AM/RA/KP; View menu stays in sync).
+  - File/zoom/panel chrome stay in the menu bar for now (no duplicate icon row).
   - Do not migrate Diagram / Stage & Tasks / Library / Chat forms into the toolbar. Drawer stays the editor.
 
 ### Workspace and storage
@@ -65,11 +69,12 @@ North star: a cloud-hosted multi-user service. Near-term work should head that w
   - Configurable root (`BENTO_DATA_DIR`, default `.bento`).
   - Per-user diagram library + Recents pointers + settings under `users/<id>/`.
   - File → Open… remains an external import bridge; SVG/HTML export unchanged.
-  - Still open: richer project browser / remember-filename polish under **Open**.
+  - Still open: remember-filename polish after first save.
 
 ### Deploy ladder (local → container → cloud)
 
-- [ ] **Local user service.** Run bento under `launchctl` (macOS) and `systemctl --user` (Linux) with a portable config surface (data dir, port, env for Anthropic/Bedrock keys). Aligns with existing Linux/macOS service evaluate items under **Open**.
+- [ ] **Local user service.** Linux systemd path is in place (`scripts/install-service.sh` / `deploy.sh`). macOS `launchd` / `launchctl` still to do.
 - [ ] **Containerize the same runtime.** Image + volume for the data dir + health/port; no macOS-only assumptions in the app.
-- [ ] **Cloud-deployed instance (long-term).** Cluster or cloud VM/service; build-and-deploy scripts evolve from user-service units to container/cloud artifacts. Related: existing cloud LLM keys evaluation and `build-and-deploy.sh` items under **Open**.
+- [ ] **Cloud-deployed instance (long-term).** Cluster or cloud VM/service; build-and-deploy artifacts evolve from the Linux service scripts. Related: cloud LLM keys evaluation under **Open**.
 - [ ] **Path check.** New features should not fight this ladder (e.g. do not require a browser-only filesystem for core save/load once server storage exists).
+- [ ] **macOS launchd packaging.** Mirror the Linux install/deploy scripts for a user or system LaunchAgent/Daemon.

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth/AuthContext';
 import { AboutDialog } from './components/AboutDialog';
+import { BrandMark } from './components/BrandMark';
 import { LibraryDialog } from './components/LibraryDialog';
 import { ChatPanel } from './components/ChatPanel';
 import { DiagramCanvas } from './components/DiagramCanvas';
@@ -9,6 +10,7 @@ import { PersonField } from './components/PersonField';
 import { ImportDialog } from './components/ImportDialog';
 import { AccountMenu, MenuBar } from './components/MenuBar';
 import { SettingsDialog } from './components/SettingsDialog';
+import { ViewToolbar } from './components/ViewToolbar';
 import { CAPABILITIES } from './data/capabilities';
 import {
   POV_PROGRESS_OPTIONS,
@@ -895,7 +897,10 @@ export function App() {
       {/* Menu bar + overlay toggles */}
       <header className="topbar">
         <div className="topbar-left">
-          <span className="brand">bento</span>
+          <span className="brand-lockup" aria-label="bento">
+            <BrandMark size={22} />
+            <span className="brand">bento</span>
+          </span>
           <MenuBar
             recents={recents}
             drawerOpen={drawerOpen}
@@ -972,6 +977,40 @@ export function App() {
           />
         </div>
       </header>
+
+      <ViewToolbar
+        viewOverlays={{
+          enabledPillars: diagram.options.enabledPillars,
+          showPeople: diagram.options.showPeople,
+          showCitations: diagram.options.showCitations,
+          showFeedbackLoop: diagram.options.showFeedbackLoop,
+        }}
+        onTogglePillar={togglePillar}
+        onTogglePeople={() =>
+          setDiagram((prev) => ({
+            ...prev,
+            options: { ...prev.options, showPeople: !prev.options.showPeople },
+          }))
+        }
+        onToggleCitations={() =>
+          setDiagram((prev) => ({
+            ...prev,
+            options: {
+              ...prev.options,
+              showCitations: !prev.options.showCitations,
+            },
+          }))
+        }
+        onToggleFeedbackLoop={() =>
+          setDiagram((prev) => ({
+            ...prev,
+            options: {
+              ...prev.options,
+              showFeedbackLoop: !prev.options.showFeedbackLoop,
+            },
+          }))
+        }
+      />
 
       {statusMsg && <div className="toast">{statusMsg}</div>}
 

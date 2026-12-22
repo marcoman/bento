@@ -5,6 +5,7 @@ import {
   ABOUT_REPO_URL,
   aboutVersionLabel,
 } from '../data/about';
+import { BrandMark } from './BrandMark';
 
 /** About dialog: author, repo link, release version, build SHA, and recent commits. */
 export function AboutPanel() {
@@ -12,7 +13,10 @@ export function AboutPanel() {
 
   return (
     <div className="about-panel">
-      <h3 className="about-title">bento</h3>
+      <div className="about-brand-lockup">
+        <BrandMark size={36} />
+        <h3 className="about-title">bento</h3>
+      </div>
       <p className="about-lede">
         Diagram assembler for software delivery workflows and LaunchDarkly overlays.
       </p>

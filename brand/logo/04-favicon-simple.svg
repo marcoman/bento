@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="bento logo — favicon">
+  <title>bento — favicon</title>
+  <!-- Single-depth tray; thicker walls for small sizes -->
+  <rect x="8" y="12" width="112" height="104" rx="18" ry="18" fill="#c62828"/>
+  <rect x="20" y="24" width="52" height="80" rx="8" ry="8" fill="#fff8e7"/>
+  <rect x="84" y="24" width="24" height="34" rx="8" ry="8" fill="#e8f5e9"/>
+  <rect x="84" y="70" width="24" height="34" rx="8" ry="8" fill="#fff3e0"/>
+  <!-- Fat cream dividers -->
+  <rect x="72" y="24" width="12" height="80" rx="3" fill="#faf6ef"/>
+  <rect x="84" y="58" width="24" height="12" rx="3" fill="#faf6ef"/>
+</svg>

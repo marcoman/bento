@@ -95,12 +95,121 @@ body {
   flex-wrap: wrap;
 }
 
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+}
+
+.brand-mark {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 4px;
+}
+
 .brand {
   font-family: var(--display);
   font-weight: 700;
   font-size: 18px;
   letter-spacing: -0.03em;
-  margin-right: 4px;
+}
+
+/* View overlay icon strip (under the menu bar) */
+.view-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.view-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.view-toolbar-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+}
+
+.view-toolbar-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.view-toolbar-btn:hover {
+  background: var(--chip);
+  border-color: var(--line);
+}
+
+.view-toolbar-btn.is-on {
+  background: var(--ctrl-fill);
+  border-color: color-mix(in srgb, var(--blue) 45%, var(--line));
+  color: var(--blue-ink);
+}
+
+.view-toolbar-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  display: block;
+  /* PNGs are dark marks; SVGs use currentColor via CSS mask-friendly assets */
+  filter: none;
+}
+
+.view-toolbar-btn:not(.is-on) .view-toolbar-icon[src$='.png'] {
+  opacity: 0.55;
+}
+
+.view-toolbar-btn.is-on .view-toolbar-icon[src$='.png'] {
+  opacity: 1;
+}
+
+.view-toolbar-btn .view-toolbar-icon[src$='.svg'] {
+  /* SVG files don't inherit currentColor when used as <img>; tint via filter in dark/light */
+  opacity: 0.75;
+}
+
+.view-toolbar-btn.is-on .view-toolbar-icon[src$='.svg'] {
+  opacity: 1;
+}
+
+.view-toolbar-initials {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  min-width: 14px;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 12px;
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+.view-toolbar-btn.is-on .view-toolbar-initials {
+  border-color: color-mix(in srgb, var(--blue) 40%, var(--line));
+  color: var(--blue-ink);
 }
 
 .menu-bar {
@@ -1247,6 +1356,12 @@ svg text {
   height: 100%;
 }
 
+.about-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .about-title {
   margin: 0;
   font-family: var(--display);
@@ -2050,6 +2165,12 @@ svg text {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
+}
+
+.auth-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .auth-brand {

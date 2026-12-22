@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="bento logo — outline">
+  <title>bento — outline</title>
+  <!-- Cream body so it sits on dark chrome without a solid red flood -->
+  <rect x="12" y="16" width="104" height="96" rx="16" ry="16" fill="#fff8e7" stroke="#c62828" stroke-width="8"/>
+  <!-- Internal walls as red strokes (tray color as structure) -->
+  <path
+    d="M68 24 V104 M68 64 H108"
+    fill="none"
+    stroke="#c62828"
+    stroke-width="8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

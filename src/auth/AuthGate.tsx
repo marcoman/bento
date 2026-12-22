@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import App from '../App';
+import { BrandMark } from '../components/BrandMark';
 import { fetchMe, login, logout as apiLogout } from './api';
 import { AuthProvider } from './AuthContext';
 import type { AuthUser } from './types';
@@ -75,7 +76,10 @@ export function AuthGate() {
   return (
     <div className="auth-gate">
       <form className="auth-card" onSubmit={handleSubmit}>
-        <h1 className="auth-brand">bento</h1>
+        <div className="auth-brand-lockup">
+          <BrandMark size={40} />
+          <h1 className="auth-brand">bento</h1>
+        </div>
         <p className="auth-muted">
           Sign in with your local account. Bootstrap admin username is{' '}
           <code>marco</code> (not <code>admin</code>), with the password from{' '}
